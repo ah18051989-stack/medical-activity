@@ -19,6 +19,11 @@ function mulberry32(seed) {
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (y, m, d, h = 9, mi = 0) => `${y}-${pad(m)}-${pad(d)}T${pad(h)}:${pad(mi)}:00Z`;
 const dateOnly = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+const monthsBetween = (a, b) => {
+  const [ay, am] = a.slice(0, 7).split('-').map(Number);
+  const [by, bm] = b.slice(0, 7).split('-').map(Number);
+  return (by - ay) * 12 + (bm - am) + 1;
+};
 const addDays = (d, days) => { const x = new Date(d); x.setUTCDate(x.getUTCDate() + days); return x; };
 
 export const EXCEPTION_REASONS = [
@@ -186,10 +191,12 @@ export function seedDemo(db, q) {
   const claims = [];
   for (let month = 1; month <= 12; month++) {
     const count = claimsPerMonth[month];
+    const eligible = employees.filter((e) => Number(e.contract.period_start.slice(5, 7)) <= month);
+    if (!eligible.length) continue;
     for (let k = 0; k < count; k++) {
-      const emp = employees[ri(0, EMP_COUNT - 1)];
+      const emp = eligible[ri(0, eligible.length - 1)];
       const isHeavy = heavy.has(emp.no);
-      const day = month === 12 ? ri(1, 18) : ri(1, 28);
+      const day = month === 12 ? ri(1, 19) : ri(1, 28);
       const service = (() => {
         let w = rnd() * totalWeight;
         for (const s of services) { w -= s.weight * (isHeavy ? 1 : 0.8); if (w <= 0) return s; }
@@ -258,11 +265,15 @@ export function seedDemo(db, q) {
   const budgetFactors = { surgery: 0.94, rad: 1.06, consult: 1.22, lab: 1.15, drug: 1.30, physio: 1.35, dental: 1.10, other: 1.05 };
   const spendByCat = q.all(db, `SELECT c.contract_id, s.category, SUM(c.billed_piasters) AS spent
     FROM act_claims c JOIN act_services s ON s.id = c.service_id GROUP BY c.contract_id, s.category`);
+  const AS_OF = '2026-12-19';
   for (const row of spendByCat) {
     const c = CONTRACTS.find((x) => contractIds[x.code] === Number(row.contract_id));
     const factor = budgetFactors[row.category] || 1.1;
+    const elapsed = Math.max(monthsBetween(c.period_start, AS_OF), 1);
+    const policyMonths = monthsBetween(c.period_start, c.period_end);
+    const annual = Number(row.spent) / elapsed * policyMonths * factor;
     q.run(db, `INSERT INTO act_budgets (contract_id, category, period_start, period_end, allocated_piasters)
-      VALUES (?,?,?,?,?)`, row.contract_id, row.category, c.period_start, c.period_end, Math.round(Number(row.spent) * factor));
+      VALUES (?,?,?,?,?)`, row.contract_id, row.category, c.period_start, c.period_end, Math.round(annual));
   }
   for (const c of CONTRACTS) {
     const total = q.get(db, 'SELECT COALESCE(SUM(allocated_piasters),0) AS t FROM act_budgets WHERE contract_id = ?', contractIds[c.code]);
