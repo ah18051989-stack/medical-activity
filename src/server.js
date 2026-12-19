@@ -7,7 +7,10 @@ import { ensureAdmin } from './lib/auth.js';
 const db = openDb(config.dbPath);
 migrate(db);
 
-const empty = !q.get(db, 'SELECT COUNT(*) AS c FROM act_claims') || Number(q.get(db, 'SELECT COUNT(*) AS c FROM act_claims').c) === 0;
+// البذر التجريبي بيشتغل بس على قاعدة فاضية تمامًا (مفيش كليمز ولا عقود ولا أعضاء)،
+// عشان مايدوسش على عقود/ميزانية حقيقية اتحمّلت.
+const countOf = (t) => { try { return Number(q.get(db, `SELECT COUNT(*) AS c FROM ${t}`).c) || 0; } catch { return 0; } };
+const empty = countOf('act_claims') === 0 && countOf('act_contracts') === 0 && countOf('act_members') === 0;
 if (empty && process.env.AUTO_SEED !== '0') {
   console.log('قاعدة البيانات فاضية — ببذر بيانات تجريبية…');
   const out = tx(db, () => seedDemo(db, q));

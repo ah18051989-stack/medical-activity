@@ -40,7 +40,8 @@ export function readBudgetFile(filePath) {
       if (!label) continue;
       const months = monthCols.map((c) => (c >= 0 ? Math.round(Number(String(row[c] ?? 0).toString().replace(/[^0-9.\-]/g, '')) * 100) : 0));
       const total = totalCol >= 0 ? Math.round(Number(String(row[totalCol] ?? 0).toString().replace(/[^0-9.\-]/g, '')) * 100) : months.reduce((a, b) => a + b, 0);
-      const isTotal = /اجمالي|total/i.test(label);
+      // «الاجمالى» بتتكتب بألف مقصورة، فبنقارن بعد التطبيع
+      const isTotal = /اجمالي|total/i.test(norm(label));
       lines.push({ label, months, total, isTotal });
     }
     if (lines.length) out.push({ sheet: name, lines });
@@ -53,6 +54,15 @@ if (!sheets.length) { console.error('مفيش شيت فيه صف شهور'); pro
 const { sheet, lines } = sheets.sort((a, b) => b.lines.length - a.lines.length)[0];
 const dataLines = lines.filter((l) => !l.isTotal);
 const grand = lines.find((l) => l.isTotal);
+
+// فحص إجباري: مجموع البنود لازم يساوي صف الإجمالي — لو اختلف، فيه صف متكرر أو صف إجمالي مش متعرّف عليه
+if (grand) {
+  const sum = dataLines.reduce((s, l) => s + l.total, 0);
+  if (Math.abs(sum - grand.total) > 100) {
+    console.error(`مجموع البنود ${(sum / 100).toFixed(2)} لا يساوي الإجمالي ${(grand.total / 100).toFixed(2)} — الفرق ${((sum - grand.total) / 100).toFixed(2)}`);
+    if (!args.includes('--allow-mismatch')) process.exit(2);
+  }
+}
 
 console.log(JSON.stringify({
   sheet,
@@ -69,6 +79,10 @@ migrate(db);
 
 const result = tx(db, () => {
   let written = 0;
+  // تنظيف أي صفوف إجمالي قديمة اتحفظت بالغلط كبند (نسخة قديمة من المستورد)
+  const stale = q.all(db, 'SELECT DISTINCT row_label FROM act_budget_months WHERE year = ?', year)
+    .map((r) => r.row_label).filter((l) => /اجمالي|total/i.test(norm(l)));
+  for (const l of stale) q.run(db, 'DELETE FROM act_budget_months WHERE row_label = ? AND year = ?', l, year);
   for (const l of dataLines) {
     for (let m = 0; m < 12; m++) {
       q.run(db, `INSERT INTO act_budget_months (row_label, year, month, amount_piasters)
