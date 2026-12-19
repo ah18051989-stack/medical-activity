@@ -125,7 +125,18 @@ export function createApp(db) {
   // رفع شيت تصنيف المقدمين: الشيت هو المصدر، مفيش أسماء ولا تصنيفات ثابتة في الكود
   const uploadMem = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 
-  app.post('/providers/import-class', uploadMem.single('file'), (req, res) => {
+  // رسالة واضحة لو الملف أكبر من الحد بدل صفحة خطأ
+  const uploadWithLimit = (field, limitMb, target) => (req, res, next) => {
+    uploadMem.single(field)(req, res, (err) => {
+      if (!err) return next();
+      if (err && err.code === 'LIMIT_FILE_SIZE') {
+        return res.redirect(`${target}?err=` + encodeURIComponent(`الملف أكبر من ${limitMb} ميجا — قسّمه لفترات أصغر (شهر أو ربع سنة) أو ابعته CSV`));
+      }
+      return res.redirect(`${target}?err=` + encodeURIComponent('الملف مش مقروء — اتأكد إنه xlsx أو csv'));
+    });
+  };
+
+  app.post('/providers/import-class', uploadWithLimit('file', 25, '/providers'), (req, res) => {
     if (!['admin', 'manager'].includes(res.locals.user.role)) return res.status(403).send('مش مسموح');
     if (!req.file) return res.redirect('/providers?err=' + encodeURIComponent('مفيش ملف مرفوع'));
     const tmp = path.join('/tmp', `provider-class-${Date.now()}-${(req.file.originalname || 'sheet').replace(/[^\w.\-]/g, '_')}`);

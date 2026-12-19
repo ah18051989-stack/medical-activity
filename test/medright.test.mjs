@@ -150,3 +150,29 @@ test('الاستيراد بيحمل العقد على كل صف من عمود ا
   const aliasRow = q.get(db, "SELECT alias, contract_id FROM act_contract_aliases WHERE alias = 'جهة جديدة خالص'");
   assert.equal(aliasRow, undefined, 'مفيش اسم اتسجل من محاولة فاشلة');
 });
+
+
+test('إعادة رفع فترة متداخلة مابتكررش صفوف (المفتاح ثابت من بيانات الصف)', () => {
+  const db = openDb(':memory:');
+  migrate(db);
+  q.run(db, "INSERT INTO act_contracts (code, name, region, period_start, period_end) VALUES ('CAIRO','عقد القاهرة','القاهرة','2026-07-01','2027-06-30')");
+  const rows = [
+    row({ 'Employee ID': '100571', 'Approval ID': 'AP-1' }),
+    row({ 'Employee ID': '100572', 'Approval ID': 'AP-2' }),
+    row({ 'Employee ID': '100573', 'Approval ID': 'AP-3' }),
+  ];
+  const first = makeFile(rows);
+  let sheet = readSheet(first)[0];
+  const s1 = tx(db, () => importSheet(db, sheet, { map: buildColumnMap(sheet.headers).map, contractCode: 'CAIRO', filename: first }));
+  assert.equal(s1.inserted, 3);
+
+  // ملف تاني فيه صفين من نفس الفترة (متداخل) + صف جديد
+  const second = makeFile([rows[1], rows[2], row({ 'Employee ID': '100574', 'Approval ID': 'AP-4' })]);
+  sheet = readSheet(second)[0];
+  const s2 = tx(db, () => importSheet(db, sheet, { map: buildColumnMap(sheet.headers).map, contractCode: 'CAIRO', filename: second }));
+  assert.equal(s2.inserted, 1, 'الصف الجديد بس');
+  assert.equal(s2.duplicates, 2, 'المتداخل اتخطى');
+
+  const total = q.get(db, 'SELECT COUNT(*) AS c FROM act_claims');
+  assert.equal(Number(total.c), 4);
+});

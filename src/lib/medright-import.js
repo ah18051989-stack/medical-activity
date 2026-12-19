@@ -7,6 +7,7 @@ import { q } from '../db/index.js';
 import { MEDRIGHT_COLUMNS, columnFor, normalizeHeader, PENDING_PROVIDER_NAMES } from './medright-columns.js';
 import { canonicalService } from './service-names.js';
 import { resolveProvider } from './provider-identity.js';
+import { claimKeyFactory } from './claim-key.js';
 
 const n = (x) => Number(String(x ?? '').toString().replace(/[^0-9.\-]/g, '') || 0);
 const money = (x) => Math.round(n(x) * 100);
@@ -120,6 +121,8 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
 
   const stats = { rows: 0, inserted: 0, skipped: 0, duplicates: 0, members: 0, providers: 0, services: 0, rejected: 0, chronic: 0, pendingRows: 0, pendingAmount: 0, exceptions: 0 };
   let seq = 0;
+  // مفتاح ثابت لكل صف: نفس الصف لو اترفع تاني بيطلع نفس الكود (مفيش تكرار عند إعادة الرفع)
+  const makeKey = claimKeyFactory('MR');
   const memberCache = new Map();
   const providerCache = new Map();
   const serviceCache = new Map();
@@ -201,7 +204,10 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
     if (isPending) { stats.pendingRows += 1; stats.pendingAmount += insuranceShare; }
 
     seq += 1;
-    const claimNo = claimNo0 ? `MR-${claimNo0}` : `MR-${card}-${date}-${seq}`;
+    const claimNo = makeKey([
+      claimNo0, card, date, clean(get('service_type')), requested, discount, insuranceShare, insuredShare,
+      clean(get('approval_no')), clean(get('provider_code')) || providerName,
+    ]);
     // منع التكرار: لو نفس كود المطالبة موجود (أو نفس الصف بنفس المفتاح المولّد) بنتخطاه
     if (q.get(db, 'SELECT id FROM act_claims WHERE claim_no = ?', claimNo)) { stats.duplicates += 1; continue; }
     q.run(db, `INSERT INTO act_claims

@@ -5,6 +5,7 @@ import { q } from '../db/index.js';
 import { NICEDEER_COLUMNS, columnFor, normalizeHeader } from './nicedeer-columns.js';
 import { canonicalService } from './service-names.js';
 import { resolveProvider } from './provider-identity.js';
+import { claimKeyFactory } from './claim-key.js';
 import { bucketForClass } from './buckets.js';
 
 const n = (x) => Number(String(x ?? '').toString().replace(/[^0-9.\-]/g, '') || 0);
@@ -129,6 +130,7 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
     VALUES (?,?,?,?,0,0,'running','')`, sourceSystem, 'claims', filename, sheet.rows.length);
   const importId = importRow.lastId;
 
+  const makeKey = claimKeyFactory('ND');
   const stats = { rows: 0, inserted: 0, skipped: 0, duplicates: 0, members: 0, providers: 0, services: 0, rejected: 0, exceptions: 0, movedRows: 0, movedAmount: 0, pendingRows: 0, pendingAmount: 0 };
   const memberCache = new Map();
   const providerCache = new Map();
@@ -241,7 +243,10 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
       due = 0;
     }
 
-    const claimNo = formId ? `ND-${formId}` : `ND-${card}-${date}-${stats.rows}`;
+    const claimNo = formId ? `ND-${formId}` : makeKey([
+      card, date, clean(get('act_name')) || clean(get('service_type')), due, patientShare, discount,
+      clean(get('claim_type')), clean(get('quantity')), extId || name,
+    ]);
     const providerKey = provider.pending ? 'pending' : (provider.id || 'pending');
     const providerId = provider.id || null;
     q.run(db, `INSERT INTO act_claims
