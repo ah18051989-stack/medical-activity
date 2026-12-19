@@ -18,29 +18,6 @@ CREATE TABLE IF NOT EXISTS act_contracts (
 );
 
 -- ===== مقدم الخدمة: داخلي (مستشفيات وعيادات المصانع) أو خارجي (الشبكة) =====
--- ===== هوية مقدم الخدمة الموحدة: مقدم واحد ← روابط لكل نظام مصدر =====
-CREATE TABLE IF NOT EXISTS act_provider_links (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  provider_id   INTEGER NOT NULL REFERENCES act_providers(id),
-  source_system TEXT NOT NULL,
-  source_code   TEXT,
-  source_name   TEXT,
-  created_at    TEXT DEFAULT (datetime('now'))
-);
-CREATE UNIQUE INDEX IF NOT EXISTS ux_provider_link_code ON act_provider_links (source_system, source_code);
-CREATE INDEX IF NOT EXISTS ix_provider_link_name ON act_provider_links (source_system, source_name);
-
--- ===== قاموس أسماء العقود: الاسم اللي جاي في الملف ← العقد في المنصة =====
-CREATE TABLE IF NOT EXISTS act_contract_aliases (
-  id           INTEGER PRIMARY KEY AUTOINCREMENT,
-  source_system TEXT NOT NULL,
-  alias        TEXT NOT NULL,
-  contract_id  INTEGER REFERENCES act_contracts(id),
-  note         TEXT,
-  created_at   TEXT DEFAULT (datetime('now'))
-);
-CREATE UNIQUE INDEX IF NOT EXISTS ux_contract_alias ON act_contract_aliases (source_system, alias);
-
 CREATE TABLE IF NOT EXISTS act_providers (
   id              INTEGER PRIMARY KEY AUTOINCREMENT,
   code            TEXT,
@@ -236,3 +213,26 @@ CREATE TABLE IF NOT EXISTS act_plans (
   notes      TEXT,
   active     INTEGER NOT NULL DEFAULT 1
 );
+
+-- ===== هوية مقدم الخدمة الموحدة: مقدم واحد ← روابط لكل نظام مصدر =====
+CREATE TABLE IF NOT EXISTS act_provider_links (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  provider_id   INTEGER NOT NULL REFERENCES act_providers(id),
+  source_system TEXT NOT NULL,
+  source_code   TEXT,
+  source_name   TEXT,
+  created_at    TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_provider_link_code ON act_provider_links (source_system, source_code);
+CREATE INDEX IF NOT EXISTS ix_provider_link_name ON act_provider_links (source_system, source_name);
+
+-- ===== قاموس أسماء العقود: الاسم اللي جاي في الملف ← العقد في المنصة =====
+CREATE TABLE IF NOT EXISTS act_contract_aliases (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_system TEXT NOT NULL,
+  alias        TEXT NOT NULL,
+  contract_id  INTEGER REFERENCES act_contracts(id),
+  note         TEXT,
+  created_at   TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_contract_alias ON act_contract_aliases (source_system, alias);

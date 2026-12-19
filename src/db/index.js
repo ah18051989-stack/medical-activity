@@ -124,7 +124,7 @@ export function migrate(db, schemaPath = path.join(here, 'schema.sql')) {
   if (db.driver === 'pg') {
     for (const st of splitStatements(toPgDdl(schema))) db.exec(`${st};`);
     for (const [table, column, type] of COLUMN_UPGRADES) {
-      db.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${type.replace(/\bREAL\b/g, 'DOUBLE PRECISION')};`);
+      db.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${type.replace(/\bREAL\b/g, 'DOUBLE PRECISION').replace(/\bINTEGER\b/g, 'BIGINT')};`);
     }
     return;
   }
