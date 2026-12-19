@@ -388,7 +388,26 @@ export function providerPerformance(db, q, f) {
   const byType = q.all(db, `SELECT p.type, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims
     FROM act_claims c JOIN act_providers p ON p.id = c.provider_id WHERE ${w.sql}
     GROUP BY p.type ORDER BY amount DESC`, ...w.params);
-  return { rows, byType };
+
+  // مقارنة نفس المقدم بين النظامين: كام في Medright وكام في NiceDeer، ومتوسط الفاتورة في كل واحد
+  const crossSystem = q.all(db, `SELECT p.id, p.name,
+      SUM(CASE WHEN c.source_system = 'medright' THEN c.billed_piasters ELSE 0 END) AS medright_amount,
+      SUM(CASE WHEN c.source_system = 'medright' THEN 1 ELSE 0 END) AS medright_claims,
+      SUM(CASE WHEN c.source_system = 'nicedeer' THEN c.billed_piasters ELSE 0 END) AS nicedeer_amount,
+      SUM(CASE WHEN c.source_system = 'nicedeer' THEN 1 ELSE 0 END) AS nicedeer_claims,
+      SUM(c.billed_piasters) AS amount, COUNT(*) AS claims
+    FROM act_claims c JOIN act_providers p ON p.id = c.provider_id
+    WHERE ${w.sql}
+    GROUP BY p.id, p.name
+    HAVING SUM(CASE WHEN c.source_system = 'medright' THEN 1 ELSE 0 END) > 0
+       AND SUM(CASE WHEN c.source_system = 'nicedeer' THEN 1 ELSE 0 END) > 0
+    ORDER BY amount DESC LIMIT 30`, ...w.params);
+  for (const r of crossSystem) {
+    r.medright_avg = n(r.medright_claims) ? n(r.medright_amount) / n(r.medright_claims) : 0;
+    r.nicedeer_avg = n(r.nicedeer_claims) ? n(r.nicedeer_amount) / n(r.nicedeer_claims) : 0;
+    r.price_gap = r.nicedeer_avg ? (r.medright_avg - r.nicedeer_avg) / r.nicedeer_avg : null;
+  }
+  return { rows, byType, crossSystem };
 }
 
 // ===== ١٠) مصادر الأرقام =====
@@ -404,4 +423,26 @@ export function sources(db, q) {
     UNION ALL SELECT 'act_exceptions', COUNT(*) FROM act_exceptions`);
   const meta = Object.fromEntries(q.all(db, 'SELECT key, value FROM act_meta').map((r) => [r.key, r.value]));
   return { imports, counts, meta };
+}
+
+
+// ===== ٩) العقود وربط أسماء الجهات =====
+// العقد بُعد أساسي: كل صف في الملف جاي باسم جهة (Client Organization Name)،
+// والقاموس ده بيربط الاسم بالعقد. أي اسم مش مربوط بيظهر هنا برقم صفوفه وقيمته.
+export function contractsMapping(db, q) {
+  const contracts = q.all(db, `SELECT ct.id, ct.code, ct.name, ct.region, ct.administrator, ct.period_start, ct.period_end,
+      ct.budget_piasters, ct.max_limit_piasters,
+      (SELECT COUNT(*) FROM act_claims c WHERE c.contract_id = ct.id) AS claims,
+      (SELECT COALESCE(SUM(c.billed_piasters),0) FROM act_claims c WHERE c.contract_id = ct.id
+        AND c.bucket NOT IN ('gov_savings','factory_savings') AND COALESCE(c.pending_approval,0) = 0) AS consumption
+    FROM act_contracts ct ORDER BY ct.id`);
+  const aliases = q.all(db, `SELECT a.id, a.source_system, a.alias, a.contract_id, a.note,
+      (SELECT COUNT(*) FROM act_claims c WHERE lower(c.client_org) = lower(a.alias)) AS claims,
+      (SELECT COALESCE(SUM(c.billed_piasters),0) FROM act_claims c WHERE lower(c.client_org) = lower(a.alias)) AS amount
+    FROM act_contract_aliases a ORDER BY a.contract_id IS NULL DESC, a.source_system, a.alias`);
+  // أسماء جهات موجودة على المطالبات ومش مربوطة بعقد
+  const unmapped = q.all(db, `SELECT COALESCE(c.client_org, '(فاضي)') AS org, COUNT(*) AS claims,
+      COALESCE(SUM(c.billed_piasters),0) AS amount
+    FROM act_claims c WHERE c.contract_id IS NULL GROUP BY COALESCE(c.client_org, '(فاضي)') ORDER BY claims DESC`);
+  return { contracts, aliases, unmapped };
 }

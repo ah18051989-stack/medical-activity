@@ -1,7 +1,9 @@
 import express from 'express';
 import path from 'node:path';
+import fs from 'node:fs';
+import multer from 'multer';
 import { fileURLToPath } from 'node:url';
-import { q } from './db/index.js';
+import { q, tx } from './db/index.js';
 import { config } from './config.js';
 import * as A from './lib/analytics.js';
 import * as fmt from './lib/fmt.js';
@@ -11,6 +13,7 @@ import {
   hashPassword, verifyPassword, canSee, ROLES, ROLE_PAGES,
 } from './lib/auth.js';
 import { bucketForClass } from './lib/buckets.js';
+import { readProviderSheet, applyProviderSheet } from './lib/provider-sheet.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
@@ -25,6 +28,7 @@ export const NAV = [
   { href: '/drugs', label: 'الأدوية', icon: '℞' },
   { href: '/departments', label: 'أداء الإدارات', icon: '⚙' },
   { href: '/providers', label: 'مقدمو الخدمة', icon: '⌂' },
+  { href: '/contracts', label: 'العقود', icon: '❖' },
   { href: '/sources', label: 'مصادر الأرقام', icon: 'ⓘ' },
   { href: '/users', label: 'المستخدمون', icon: '☗' },
 ];
@@ -99,7 +103,12 @@ export function createApp(db) {
   app.get('/employees', (req, res) => res.render('employees', { title: 'أعلى الموظفين استهلاكًا', data: A.topEmployees(db, q, res.locals.f) }));
   app.get('/drugs', (req, res) => res.render('drugs', { title: 'استهلاك الأدوية', data: A.drugs(db, q, res.locals.f) }));
   app.get('/departments', (req, res) => res.render('departments', { title: 'أداء الإدارات', data: A.departments(db, q, res.locals.f) }));
-  app.get('/providers', (req, res) => res.render('providers', { title: 'أداء مقدمي الخدمة', data: A.providerPerformance(db, q, res.locals.f), notice: req.query.ok ? 'تم تحديث التصنيف وكل التقارير اتحدّثت' : null }));
+  app.get('/providers', (req, res) => res.render('providers', {
+    title: 'أداء مقدمي الخدمة',
+    data: A.providerPerformance(db, q, res.locals.f),
+    notice: req.query.ok ? 'تم تحديث التصنيف وكل التقارير اتحدّثت' : null,
+    error: req.query.err || null,
+  }));
 
   // تغيير تصنيف مقدم خدمة: مصدر الحقيقة الوحيد، وبيتحرك على كل الصفوف المرتبطة
   app.post('/providers/class', (req, res) => {
@@ -113,7 +122,55 @@ export function createApp(db) {
     q.run(db, 'UPDATE act_claims SET bucket = ?, sector = ? WHERE provider_id = ?', bucket, sector, id);
     res.redirect('/providers?ok=1');
   });
+  // رفع شيت تصنيف المقدمين: الشيت هو المصدر، مفيش أسماء ولا تصنيفات ثابتة في الكود
+  const uploadMem = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
+
+  app.post('/providers/import-class', uploadMem.single('file'), (req, res) => {
+    if (!['admin', 'manager'].includes(res.locals.user.role)) return res.status(403).send('مش مسموح');
+    if (!req.file) return res.redirect('/providers?err=' + encodeURIComponent('مفيش ملف مرفوع'));
+    const tmp = path.join('/tmp', `provider-class-${Date.now()}-${(req.file.originalname || 'sheet').replace(/[^\w.\-]/g, '_')}`);
+    try {
+      fs.writeFileSync(tmp, req.file.buffer);
+      const sheets = readProviderSheet(tmp);
+      const sheet = sheets.sort((a, b) => b.rows.length - a.rows.length)[0];
+      if (!sheet) throw new Error('الشيت فاضي');
+      const report = tx(db, () => applyProviderSheet(db, sheet));
+      res.render('providers', {
+        title: 'أداء مقدمي الخدمة',
+        data: A.providerPerformance(db, q, res.locals.f),
+        notice: `اتقري ${report.rows} صف · اتطابق بالكود ${report.matchedByCode} وبالاسم ${report.matchedByName} · اتغير ${report.changed} · زي ما هو ${report.unchanged}`,
+        classReport: report,
+      });
+    } catch (e) {
+      res.redirect('/providers?err=' + encodeURIComponent(String(e.message || e)));
+    } finally {
+      try { fs.unlinkSync(tmp); } catch { /* الملف المؤقت اتمسح */ }
+    }
+  });
+
   app.get('/sources', (req, res) => res.render('sources', { title: 'مصادر الأرقام', data: A.sources(db, q) }));
+
+  // ===== العقود: العقد بُعد أساسي، والقاموس بيربط اسم الجهة في الملف بالعقد =====
+  app.get('/contracts', (req, res) => res.render('contracts', {
+    title: 'العقود وربط الأسماء',
+    data: A.contractsMapping(db, q),
+    notice: req.query.ok ? 'اتحدث ربط العقد، وكل التقارير بتقرأه من نفس المكان' : null,
+  }));
+
+  app.post('/contracts/alias', (req, res) => {
+    if (!['admin', 'manager'].includes(res.locals.user.role)) return res.status(403).send('مش مسموح');
+    const id = Number(req.body.id);
+    const contractId = Number(req.body.contract_id) || null;
+    if (!id) return res.redirect('/contracts');
+    q.run(db, 'UPDATE act_contract_aliases SET contract_id = ? WHERE id = ?', contractId, id);
+    // الصفوف اللي دخلت بالاسم ده بتروح للعقد الجديد فورًا (مصدر واحد للحقيقة)
+    const alias = q.get(db, 'SELECT alias FROM act_contract_aliases WHERE id = ?', id);
+    if (alias && contractId) {
+      q.run(db, 'UPDATE act_claims SET contract_id = ? WHERE lower(client_org) = lower(?)', contractId, alias.alias);
+      q.run(db, 'UPDATE act_members SET contract_id = ? WHERE lower(employee_no) IN (SELECT lower(employee_no) FROM act_claims WHERE lower(client_org) = lower(?))', contractId, alias.alias);
+    }
+    res.redirect('/contracts?ok=1');
+  });
 
   // ===== المستخدمون (للمسؤول بس) =====
   app.get('/users', (req, res) => {

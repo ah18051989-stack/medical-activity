@@ -5,6 +5,8 @@
 export const USE = { USED: 'used', PASS: 'pass', IGNORED: 'ignored' };
 
 export const MEDRIGHT_COLUMNS = [
+  { name: 'CLIENT ORGANIZATION NAME', use: USE.USED, field: 'client_org', ar: 'العمود X (٢٤): اسم جهة العميل = العقد. في العيّنة كل الصفوف «El-Araby Cairo»، وهو اللي بيحدد العقد في كل تقرير.' },
+  { name: 'INSURANCE COMPANY', use: USE.PASS, field: 'insurance_company', ar: 'العمود Y (٢٥): شركة التأمين — نفس قيمة اسم الجهة تقريبًا، بيتنقل للمراجعة ومش بيفصل العقود.' },
   { name: 'REQUESTED', use: USE.USED, field: 'claimed', ar: 'إجمالي المطلوب = Discount + Insurance Share + Insured Share (المعادلة متأكدة على كل الصفوف).' },
   { name: 'DISCOUNT', use: USE.USED, field: 'discount', ar: 'خصم التعاقد.' },
   { name: 'INSURANCE SHARE', use: USE.USED, field: 'billed', ar: 'نصيب التأمين = اللي المجموعة بتدفعه = الاستهلاك.' },
@@ -26,6 +28,7 @@ export const MEDRIGHT_COLUMNS = [
   { name: 'EXCEPTION AMOUNT', use: USE.USED, field: 'exception_amount', ar: 'مبلغ الاستثناء — مش صفر في ٢٠ صف.' },
   { name: 'FUND TYPE', use: USE.PASS, field: 'fund_type', ar: 'فاضي في كل الصفوف — بيتنقل زي ما هو.' },
   { name: 'FUND NAME', use: USE.PASS, field: 'fund_name', ar: 'فاضي في كل الصفوف — بيتنقل زي ما هو.' },
+  { name: 'MAIN PROVIDER NO', use: USE.USED, field: 'provider_code', ar: 'كود مقدم الخدمة (العمود ٢٧). بيمطابق المقدم مع NiceDeer، فالمقدم بيبقى له حساب واحد في النظامين.' },
   { name: 'PROVIDER NAME', use: USE.USED, field: 'provider_name', ar: 'اسم مقدم الخدمة. «NO PROVIDER» = موافقة لسه ما اتصرفتش (٢٠٤١ صف): بتتحفظ معلقة ومش استهلاك.' },
   { name: 'MEMBER NAME', use: USE.USED, field: 'member_name', ar: 'اسم المشترك.' },
   { name: 'EMPLOYEE ID', use: USE.USED, field: 'employee_no', ar: 'الرقم الوظيفي — مفتاح الربط.' },
@@ -55,6 +58,14 @@ const ALIASES = {
   'CLAIM_TYPE': 'CLAIM TYPE',
   'PRESCRIPTION_ID': 'PRESCRIPTION ID',
   'PRESCRIPTION_CODE': 'PRESCRIPTION CODE',
+  'CLIENT_ORGANIZATION_NAME': 'CLIENT ORGANIZATION NAME',
+  'CLIENT_ORGANIZATION': 'CLIENT ORGANIZATION NAME',
+  'ORGANIZATION_NAME': 'CLIENT ORGANIZATION NAME',
+  'INSURANCE_COMPANY': 'INSURANCE COMPANY',
+  'INSURANCE_COMPANY_NAME': 'INSURANCE COMPANY',
+  'MAIN_PROVIDER_NO': 'MAIN PROVIDER NO',
+  'MAIN_PROVIDER_NUMBER': 'MAIN PROVIDER NO',
+  'MAIN_PROVIDER_NAME': 'PROVIDER NAME',
 };
 
 export function normalizeHeader(h) {

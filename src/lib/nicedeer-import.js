@@ -4,6 +4,7 @@ import XLSX from 'xlsx';
 import { q } from '../db/index.js';
 import { NICEDEER_COLUMNS, columnFor, normalizeHeader } from './nicedeer-columns.js';
 import { canonicalService } from './service-names.js';
+import { resolveProvider } from './provider-identity.js';
 import { bucketForClass } from './buckets.js';
 
 const n = (x) => Number(String(x ?? '').toString().replace(/[^0-9.\-]/g, '') || 0);
@@ -170,16 +171,14 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
     if (!name) return { id: null, class: null, pending: true };
     const key = extId || name;
     if (providerCache.has(key)) return providerCache.get(key);
-    let p = extId ? q.get(db, 'SELECT id, class FROM act_providers WHERE code = ?', extId) : q.get(db, 'SELECT id, class FROM act_providers WHERE name = ?', name);
-    if (!p) {
-      const inside = /^yes$/i.test(clean(get('sector')));
-      const isGov = /تأمين صحي|health insurance|gov/i.test(name);
-      const cls = isGov ? 'gov_insurance' : (inside ? 'medical_sector' : 'network');
-      const r = q.run(db, `INSERT INTO act_providers (code, name, type, region, sector, class, settlement_days)
-        VALUES (?,?,?,?,?,?,?)`, extId || null, name, (clean(get('provider_type')) || 'hospital').toLowerCase().includes('lab') ? 'lab' : 'hospital',
-        null, inside || isGov ? 'internal' : 'external', cls, 60);
-      p = { id: r.lastId, class: cls };
-      stats.providers += 1;
+    const inside = /^yes$/i.test(clean(get('sector')));
+    const isGov = /تأمين صحي|health insurance|gov/i.test(name);
+    // نفس هوية Medright: المقدم واحد في النظامين، والتصنيف الافتراضي من بيانات NiceDeer نفسها
+    const p = resolveProvider(db, { sourceSystem, code: extId, name, defaultClass: isGov ? 'gov_insurance' : (inside ? 'medical_sector' : 'network') });
+    if (p.created) stats.providers += 1;
+    if (inside && p.class === 'network') {
+      q.run(db, "UPDATE act_providers SET class = 'medical_sector', sector = 'internal' WHERE id = ?", p.id);
+      p.class = 'medical_sector';
     }
     providerCache.set(key, p);
     return p;

@@ -1,5 +1,41 @@
 <%- include('partials/header') %>
 <% if (typeof notice !== 'undefined' && notice) { %><div class="notice light"><%= notice %></div><% } %>
+<% if (typeof error !== 'undefined' && error) { %><div class="notice" style="border-color:#fecaca;color:#991b1b"><%= error %></div><% } %>
+
+<% if (typeof classReport !== 'undefined' && classReport) { %>
+<section class="card">
+  <div class="card-head"><h2>نتيجة رفع شيت التصنيف</h2><span class="src">شيت مقدمي الخدمة ← act_providers.class</span></div>
+  <p class="caption">
+    اتقري <%= classReport.rows %> صف · اتطابق بالكود <%= classReport.matchedByCode %> · بالاسم <%= classReport.matchedByName %> ·
+    اتغير <%= classReport.changed %> · زي ما هو <%= classReport.unchanged %> · صفوف من غير تصنيف مفهوم <%= classReport.skippedNoClass %>
+  </p>
+  <% if (classReport.notFound && classReport.notFound.length) { %>
+    <table class="table dense">
+      <thead><tr><th>كود</th><th>اسم</th><th>تصنيف</th></tr></thead>
+      <tbody>
+        <% classReport.notFound.slice(0, 100).forEach((r) => { %>
+          <tr><td class="mono"><%= r.code || '—' %></td><td><%= r.name || '—' %></td><td><%= fmt.CLASS_AR[r.class] || r.class %></td></tr>
+        <% }) %>
+      </tbody>
+    </table>
+    <p class="caption"><%= classReport.notFound.length %> مقدم في الشيت مش موجود في المنصة (مفيش مطالبات باسمه/كوده لسه). محتاج ملف مطالبات فيه الأول عشان يتسجل.</p>
+  <% } %>
+</section>
+<% } %>
+
+<section class="card">
+  <div class="card-head"><h2>رفع شيت تصنيف المقدمين (داخل/خارج الشبكة)</h2><span class="src">الشيت هو المصدر — مفيش أسماء ثابتة في المنصة</span></div>
+  <form method="post" action="/providers/import-class" enctype="multipart/form-data" class="filters">
+    <input type="file" name="file" accept=".xlsx,.xls,.csv" required>
+    <button type="submit">ارفع وطبّق التصنيف</button>
+  </form>
+  <p class="caption">
+    الشيت لازم يكون فيه عمود تصنيف (داخل/خارج أو inside/outside أو class)، وعمود كود أو اسم مقدم خدمة.
+    المطابقة بالكود الأول (كود Medright أو NiceDeer)، وبعدها بالاسم بعد تنظيفه. الملف بيقول مين داخل الشبكة،
+    وأي مقدم مش في الشيت بيفضل على تصنيفه الحالي. المتاح: داخل الشبكة، خارج الشبكة، تأمين صحي، عيادات مصانع.
+  </p>
+</section>
+
 <% const total = data.rows.reduce((s, r) => s + Number(r.amount), 0);
    const internal = data.rows.filter((r) => r.sector === 'internal').reduce((s, r) => s + Number(r.amount), 0); %>
 
@@ -50,3 +86,29 @@
 </section>
 
 <%- include('partials/footer') %>
+
+<% if (data.crossSystem && data.crossSystem.length) { %>
+<section class="card">
+  <div class="card-head"><h2>نفس المقدم في النظامين</h2><span class="src">act_providers ← act_provider_links ← act_claims.source_system</span></div>
+  <table class="table">
+    <thead><tr><th>مقدم الخدمة</th><th>Medright: مطالبات</th><th>Medright: القيمة</th><th>متوسط الفاتورة</th><th>NiceDeer: مطالبات</th><th>NiceDeer: القيمة</th><th>متوسط الفاتورة</th><th>الفرق في المتوسط</th></tr></thead>
+    <tbody>
+      <% data.crossSystem.forEach((r) => { %>
+        <tr>
+          <td><b><%= r.name %></b></td>
+          <td><%= fmt.num(r.medright_claims) %></td>
+          <td><%= fmt.egpShort(r.medright_amount) %></td>
+          <td><%= fmt.egp(r.medright_avg) %></td>
+          <td><%= fmt.num(r.nicedeer_claims) %></td>
+          <td><%= fmt.egpShort(r.nicedeer_amount) %></td>
+          <td><%= fmt.egp(r.nicedeer_avg) %></td>
+          <td class="<%= r.price_gap === null ? '' : (r.price_gap > 0 ? 'warn-t' : 'pos') %>">
+            <%= r.price_gap === null ? '—' : fmt.pct(r.price_gap) %>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <p class="caption">المقدم واحد في المنصة بحساب واحد، ومطالباته من كل نظام متجمعة عليه. الفرق في المتوسط = سعره في Medright مقابل سعره في NiceDeer.</p>
+</section>
+<% } %>

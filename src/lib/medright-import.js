@@ -6,6 +6,7 @@ import XLSX from 'xlsx';
 import { q } from '../db/index.js';
 import { MEDRIGHT_COLUMNS, columnFor, normalizeHeader, PENDING_PROVIDER_NAMES } from './medright-columns.js';
 import { canonicalService } from './service-names.js';
+import { resolveProvider } from './provider-identity.js';
 
 const n = (x) => Number(String(x ?? '').toString().replace(/[^0-9.\-]/g, '') || 0);
 const money = (x) => Math.round(n(x) * 100);
@@ -77,9 +78,41 @@ function categoryFor(serviceType) {
   return 'other';
 }
 
+// ربط اسم الجهة في الملف بالعقد: القاموس (act_contract_aliases) هو مصدر الحقيقة.
+// لو الاسم مش مربوط: بنستخدم العقد الاحتياطي لو اتبعت، وإلا الصف بيتحفظ بـ contract_id = null
+// وبيظهر في تقرير الاستيراد كاسم محتاج ربط — مفيش أسماء بنخترعها.
+export function resolveContract(db, rawOrg, { sourceSystem = 'medright', fallbackCode = null, createAlias = true } = {}) {
+  const alias = clean(rawOrg);
+  if (alias) {
+    const hit = q.get(db, `SELECT a.contract_id, c.code FROM act_contract_aliases a
+      LEFT JOIN act_contracts c ON c.id = a.contract_id WHERE a.source_system = ? AND lower(a.alias) = lower(?)`, sourceSystem, alias);
+    if (hit && hit.contract_id) return { id: Number(hit.contract_id), code: hit.code, mapped: true, alias };
+    if (hit && !hit.contract_id) {
+      // اسم معروف بس مش مربوط بعقد
+      if (fallbackCode) {
+        const fb = q.get(db, 'SELECT id, code FROM act_contracts WHERE code = ?', fallbackCode);
+        if (fb) {
+          q.run(db, 'UPDATE act_contract_aliases SET contract_id = ? WHERE source_system = ? AND lower(alias) = lower(?)', fb.id, sourceSystem, alias);
+          return { id: Number(fb.id), code: fb.code, mapped: true, alias };
+        }
+      }
+      return { id: null, code: null, mapped: false, alias };
+    }
+  }
+  const fb = fallbackCode ? q.get(db, 'SELECT id, code FROM act_contracts WHERE code = ?', fallbackCode) : null;
+  if (alias && createAlias) {
+    q.run(db, 'INSERT INTO act_contract_aliases (source_system, alias, contract_id, note) VALUES (?,?,?,?)',
+      sourceSystem, alias, fb ? fb.id : null, 'اتسجلت تلقائيًا وقت الاستيراد');
+  }
+  if (fb) return { id: Number(fb.id), code: fb.code, mapped: true, alias: alias || null };
+  return { id: null, code: null, mapped: false, alias: alias || null };
+}
+
 export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename = '', sourceSystem = 'medright' } = {}) {
-  const contract = q.get(db, 'SELECT id FROM act_contracts WHERE code = ?', contractCode);
-  if (!contract) throw new Error(`العقد ${contractCode} مش موجود`);
+  const fallback = q.get(db, 'SELECT id FROM act_contracts WHERE code = ?', contractCode);
+  // العقد لازم يتحدد للملف: منه بيتحدد المشترك والحدود والتقارير، ومفيش استيراد من غيره
+  if (!fallback) throw new Error(`العقد ${contractCode || '(فاضي)'} مش موجود — حدد عقد الملف بـ --contract`);
+  const unmapped = new Map();
 
   const importRow = q.run(db, `INSERT INTO act_imports (source_system, kind, filename, rows_total, rows_inserted, rows_skipped, status, note)
     VALUES (?,?,?,?,0,0,'running','')`, sourceSystem, 'claims', filename, sheet.rows.length);
@@ -91,12 +124,12 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
   const providerCache = new Map();
   const serviceCache = new Map();
 
-  const getMember = (card, name, get) => {
+  const getMember = (card, name, get, contractId = null) => {
     if (memberCache.has(card)) return memberCache.get(card);
     let member = q.get(db, 'SELECT id FROM act_members WHERE employee_no = ? AND relation = \'employee\' LIMIT 1', card);
     if (!member) {
       const r = q.run(db, `INSERT INTO act_members (employee_no, full_name, relation, contract_id, plan_name, policy_start, policy_end)
-        VALUES (?,?, 'employee', ?, ?, NULL, NULL)`, card, name || card, contract.id, clean(get('plan_name')) || null);
+        VALUES (?,?, 'employee', ?, ?, NULL, NULL)`, card, name || card, contractId, clean(get('plan_name')) || null);
       member = { id: r.lastId };
       stats.members += 1;
     }
@@ -104,17 +137,13 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
     return member;
   };
 
-  const getProvider = (name) => {
-    const key = name;
+  // مقدم الخدمة: هوية موحّدة بالكود (Main Provider No) وبالاسم، ومشتركة مع NiceDeer
+  const getProvider = (name, code) => {
+    const key = code || name;
     if (providerCache.has(key)) return providerCache.get(key);
-    let p = q.get(db, 'SELECT id, class FROM act_providers WHERE name = ?', name);
-    if (!p) {
-      const isGov = /تأمين صحي|health insurance|gov/i.test(name);
-      const cls = isGov ? 'gov_insurance' : 'network';
-      const r = q.run(db, `INSERT INTO act_providers (name, type, sector, class, settlement_days) VALUES (?, 'hospital', 'external', ?, 60)`, name, cls);
-      p = { id: r.lastId, class: cls };
-      stats.providers += 1;
-    }
+    const isGov = /تأمين صحي|health insurance|gov/i.test(name);
+    const p = resolveProvider(db, { sourceSystem, code, name, defaultClass: isGov ? 'gov_insurance' : 'network' });
+    if (p.created) stats.providers += 1;
     providerCache.set(key, p);
     return p;
   };
@@ -148,8 +177,14 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
 
     const providerName = clean(get('provider_name'));
     const isPending = !providerName || PENDING_PROVIDER_NAMES.includes(providerName.toUpperCase());
-    const provider = isPending ? { id: null, class: null } : getProvider(providerName);
-    const member = getMember(card, clean(get('member_name')), get);
+    const provider = isPending ? { id: null, class: null } : getProvider(providerName, clean(get('provider_code')));
+    const orgRaw = clean(get('client_org')) || clean(get('insurance_company'));
+    const contract = resolveContract(db, orgRaw, { sourceSystem, fallbackCode: contractCode });
+    if (!contract.mapped) {
+      const u = unmapped.get(orgRaw || '(فاضي)') || { name: orgRaw || '(فاضي)', rows: 0, amount: 0 };
+      u.rows += 1; u.amount += insuranceShare; unmapped.set(u.name, u);
+    }
+    const member = getMember(card, clean(get('member_name')), get, contract.id);
     const chronic = isChronicForm(get('chronic_flag'));
     const approvalStatus = clean(get('approval_status'));
     const serviceGroup = canonicalService(clean(get('service_group')) || clean(get('service_type')));
@@ -175,8 +210,9 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
        status, sector, bucket, care_type, exception_reason, rejection_reason, form_id, plan_name, claim_type, service_type,
        diagnosis_text, comments, claimed_piasters, discount_piasters, pending_approval,
        preexisting, program_type, approval_type, recovery_type, exception_amount_piasters, fund_type, fund_name,
-       service_group, prescription_id, prescription_code, approval_no, service_status, raw)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       service_group, prescription_id, prescription_code, approval_no, service_status, client_org, insurance_company,
+       provider_source_code, raw)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       claimNo, sourceSystem, importId, card, clean(get('member_name')) || card, contract.id, provider.id, providerName || null,
       service.id, clean(get('service_type')) || null, date, y, mo,
       billed, billed, insuredShare, billed, discount,
@@ -190,6 +226,8 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
       clean(get('recovery_type')) || null, exceptionAmount, clean(get('fund_type')) || null, clean(get('fund_name')) || null,
       serviceGroup.code, clean(get('prescription_id')) || null, clean(get('prescription_code')) || null,
       clean(get('approval_no')) || null, approvalStatus || null,
+      orgRaw || null, clean(get('insurance_company')) || null,
+      clean(get('provider_code')) || null,
       JSON.stringify(row));
 
     stats.inserted += 1;
@@ -204,5 +242,10 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
     `متكرر: ${stats.duplicates} · مشتركين جداد: ${stats.members} · مقدمين: ${stats.providers} · خدمات: ${stats.services} · صفوف NO PROVIDER (موافقات معلقة): ${stats.pendingRows} بمبلغ ${(stats.pendingAmount / 100).toFixed(2)} ج.م · مزمن: ${stats.chronic}`,
     importId);
 
+  stats.unmappedOrgs = [...unmapped.values()].map((u) => ({ name: u.name, rows: u.rows, amount: Math.round(u.amount) }));
+  if (stats.unmappedOrgs.length) {
+    q.run(db, 'UPDATE act_imports SET note = note || ? WHERE id = ?',
+      ` · أسماء جهات محتاجة ربط بعقد: ${stats.unmappedOrgs.map((u) => `${u.name} (${u.rows})`).join(' · ')}`, importId);
+  }
   return stats;
 }

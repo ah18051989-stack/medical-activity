@@ -1,0 +1,77 @@
+<%- include('partials/header') %>
+
+<div class="notice light">
+  العقد بُعد أساسي في كل تقرير. كل صف جاي من الملف بيحمل اسم الجهة (Client Organization Name)،
+  والقاموس ده بيربط الاسم بعقد. الأسماء مش مكتوبة في الكود: بتتسجل هنا أول ما الملف يدخل،
+  وبتربطها بعقد مرة واحدة فبتتحسب في كل الشاشات.
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>العقود المسجلة</h2><span class="src">act_contracts</span></div>
+  <table class="table">
+    <thead><tr><th>الكود</th><th>العقد</th><th>المنطقة</th><th>مدير الخدمة</th><th>فترة الوثيقة</th><th>الحد لكل موظف</th><th>مطالبات</th><th>الاستهلاك</th></tr></thead>
+    <tbody>
+      <% data.contracts.forEach((c) => { %>
+        <tr>
+          <td class="mono"><%= c.code %></td>
+          <td><b><%= c.name %></b></td>
+          <td><%= c.region %></td>
+          <td><%= c.administrator || '—' %></td>
+          <td><%= fmt.dateAr(c.period_start) %> → <%= fmt.dateAr(c.period_end) %></td>
+          <td><%= fmt.egp(c.max_limit_piasters || 0) %></td>
+          <td><%= fmt.num(c.claims) %></td>
+          <td><b><%= fmt.egpShort(c.consumption) %></b></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>أسماء الجهات في الملفات ← العقد</h2><span class="src">act_contract_aliases</span></div>
+  <% if (!data.aliases.length) { %>
+    <p class="caption">مفيش أسماء جهات مسجلة لسه. أول استيراد بيسجّل الأسماء اللي في الملف تلقائيًا، وبتربطها هنا.</p>
+  <% } else { %>
+  <table class="table">
+    <thead><tr><th>الاسم في الملف</th><th>المصدر</th><th>مطالبات</th><th>القيمة</th><th>العقد</th><th></th></tr></thead>
+    <tbody>
+      <% data.aliases.forEach((a) => { %>
+        <tr>
+          <td><b><%= a.alias %></b><% if (a.note) { %> <small class="muted"><%= a.note %></small><% } %></td>
+          <td><%= a.source_system === 'medright' ? 'Medright' : (a.source_system === 'nicedeer' ? 'NiceDeer' : a.source_system) %></td>
+          <td><%= fmt.num(a.claims) %></td>
+          <td><%= fmt.egpShort(a.amount) %></td>
+          <td colspan="2">
+            <form method="post" action="/contracts/alias" class="inline">
+              <input type="hidden" name="id" value="<%= a.id %>">
+              <select name="contract_id">
+                <option value="">— مش مربوط —</option>
+                <% data.contracts.forEach((c) => { %>
+                  <option value="<%= c.id %>" <%= a.contract_id === c.id ? 'selected' : '' %>><%= c.name %></option>
+                <% }) %>
+              </select>
+              <button type="submit" class="btn-mini">حفظ</button>
+            </form>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+  <p class="caption">تغيير الربط بيمشي فورًا على المطالبات والمشتركين اللي دخلوا بالاسم ده، ومن غير أي تعديل في الملف.</p>
+</section>
+
+<% if (data.unmapped && data.unmapped.length) { %>
+<section class="card">
+  <div class="card-head"><h2>مطالبات من غير عقد</h2><span class="src">act_claims.contract_id IS NULL</span></div>
+  <table class="table">
+    <thead><tr><th>اسم الجهة في الملف</th><th>مطالبات</th><th>القيمة</th></tr></thead>
+    <tbody>
+      <% data.unmapped.forEach((u) => { %>
+        <tr><td><b><%= u.org %></b></td><td><%= fmt.num(u.claims) %></td><td><%= fmt.egpShort(u.amount) %></td></tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <p class="caption">الصفوف دي محفوظة بالكامل ومش ضايعة، بس مش بتدخل تقارير عقد معيّن لحد ما الاسم يتربط فوق.</p>
+</section>
+<% } %>

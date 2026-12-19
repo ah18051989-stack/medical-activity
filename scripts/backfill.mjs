@@ -6,6 +6,7 @@
 import { config } from '../src/config.js';
 import { openDb, migrate, q, tx } from '../src/db/index.js';
 import { canonicalService } from '../src/lib/service-names.js';
+import { rebuildCanonicalKeys } from '../src/lib/provider-identity.js';
 
 const db = openDb(config.dbPath);
 migrate(db);
@@ -52,6 +53,25 @@ const out = tx(db, () => {
     }
   }
   report.serviceGroupBackfilled = groupFilled;
+
+  // (١ج) هوية مقدم الخدمة: روابط لكل نظام مصدر من المطالبات الموجودة + مفتاح موحّد
+  const linkPairs = q.all(db, `SELECT DISTINCT c.source_system AS src, c.provider_id AS pid,
+      COALESCE(c.provider_source_code, c.provider_ext_id) AS code, c.provider_name_raw AS name
+    FROM act_claims c WHERE c.provider_id IS NOT NULL AND c.source_system IS NOT NULL`);
+  let linksAdded = 0;
+  for (const r of linkPairs) {
+    const exists = q.get(db, `SELECT id FROM act_provider_links WHERE provider_id = ? AND source_system = ?
+      AND (source_code = ? OR (source_code IS NULL AND source_name = ?))`, r.pid, r.src, r.code || null, r.name || null);
+    if (exists) continue;
+    const codeTaken = r.code ? q.get(db, 'SELECT id FROM act_provider_links WHERE source_system = ? AND source_code = ?', r.src, r.code) : null;
+    if (codeTaken) continue;
+    q.run(db, 'INSERT INTO act_provider_links (provider_id, source_system, source_code, source_name) VALUES (?,?,?,?)',
+      r.pid, r.src, r.code || null, r.name || null);
+    linksAdded += 1;
+  }
+  const keysChanged = rebuildCanonicalKeys(db);
+  report.providerLinksAdded = linksAdded;
+  report.providerKeysRebuilt = keysChanged;
 
   // (٢) «حتى تاريخ» = آخر خدمة مسجلة
   const last = q.get(db, 'SELECT MAX(service_date) AS d FROM act_claims');

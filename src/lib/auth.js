@@ -27,9 +27,9 @@ export const ROLES = {
 
 // كل دور بيشوف أنهي صفحات
 export const ROLE_PAGES = {
-  admin: ['/', '/budget', '/sector', '/exceptions', '/limits', '/employees', '/drugs', '/departments', '/providers', '/sources', '/users'],
-  manager: ['/', '/budget', '/sector', '/exceptions', '/limits', '/employees', '/drugs', '/departments', '/providers', '/sources'],
-  analyst: ['/', '/budget', '/sector', '/limits', '/employees', '/drugs', '/providers', '/sources'],
+  admin: ['/', '/budget', '/sector', '/exceptions', '/limits', '/employees', '/drugs', '/departments', '/providers', '/contracts', '/sources', '/users'],
+  manager: ['/', '/budget', '/sector', '/exceptions', '/limits', '/employees', '/drugs', '/departments', '/providers', '/contracts', '/sources'],
+  analyst: ['/', '/budget', '/sector', '/limits', '/employees', '/drugs', '/providers', '/contracts', '/sources'],
 };
 
 export function canSee(role, path) {

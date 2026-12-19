@@ -15,7 +15,7 @@ try {
 }
 
 export const TABLES = ['act_exceptions', 'act_limits', 'act_budgets', 'act_claims', 'act_imports', 'act_staff',
-  'act_members', 'act_services', 'act_providers', 'act_contracts', 'act_meta'];
+  'act_members', 'act_services', 'act_providers', 'act_contracts', 'act_contract_aliases', 'act_provider_links', 'act_meta'];
 
 function pickDriver(dbPath, opts = {}) {
   const url = opts.databaseUrl ?? process.env.DATABASE_URL ?? '';
@@ -113,6 +113,10 @@ const COLUMN_UPGRADES = [
   ['act_claims', 'prescription_id', 'TEXT'],
   ['act_claims', 'prescription_code', 'TEXT'],
   ['act_claims', 'service_group', 'TEXT'],
+  ['act_claims', 'client_org', 'TEXT'],
+  ['act_claims', 'insurance_company', 'TEXT'],
+  ['act_claims', 'provider_source_code', 'TEXT'],
+  ['act_providers', 'canonical_key', 'TEXT'],
 ];
 
 export function migrate(db, schemaPath = path.join(here, 'schema.sql')) {
