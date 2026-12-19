@@ -86,18 +86,31 @@ CREATE TABLE IF NOT EXISTS act_imports (
 );
 
 -- ===== جدول الحقيقة: كل خدمة/مطالبة =====
+-- ===== جداول البحث: الخطة وأكواد متكررة (برنامج/نوع موافقة/استرداد) =====
+CREATE TABLE IF NOT EXISTS act_plans (
+  id   INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS act_lookups (
+  id   INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  name TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_lookup_kind_name ON act_lookups (kind, name);
+
 CREATE TABLE IF NOT EXISTS act_claims (
   id                     INTEGER PRIMARY KEY AUTOINCREMENT,
   claim_no               TEXT NOT NULL UNIQUE,
   source_system          TEXT NOT NULL DEFAULT 'demo',
   source_file_id         INTEGER REFERENCES act_imports(id),
   employee_no            TEXT NOT NULL,
-  member_name            TEXT,
+  member_id              INTEGER REFERENCES act_members(id),
   contract_id            INTEGER REFERENCES act_contracts(id),
+  client_org_id          INTEGER REFERENCES act_contract_aliases(id),
   provider_id            INTEGER REFERENCES act_providers(id),
-  provider_name_raw      TEXT,
   service_id             INTEGER REFERENCES act_services(id),
-  service_name_raw       TEXT,
+  plan_id                INTEGER REFERENCES act_plans(id),
   service_date           TEXT NOT NULL,
   period_year            INTEGER NOT NULL,
   period_month           INTEGER NOT NULL,
@@ -106,11 +119,23 @@ CREATE TABLE IF NOT EXISTS act_claims (
   patient_share_piasters INTEGER NOT NULL DEFAULT 0,
   paid_piasters          INTEGER NOT NULL DEFAULT 0,
   deduction_piasters     INTEGER NOT NULL DEFAULT 0,
+  claimed_piasters       INTEGER,
+  discount_piasters      INTEGER,
+  ins_amount_piasters    INTEGER,
+  exception_amount_piasters INTEGER,
   status                 TEXT NOT NULL DEFAULT 'paid' CHECK (status IN ('received','calculated','partially_paid','paid','rejected')),
   sector                 TEXT NOT NULL DEFAULT 'external' CHECK (sector IN ('internal','external')),
+  bucket                 TEXT NOT NULL DEFAULT 'network',
   care_type              TEXT NOT NULL DEFAULT 'acute' CHECK (care_type IN ('chronic','acute')),
+  service_group          TEXT,
   exception_reason       TEXT,
   rejection_reason       TEXT,
+  approval_no            TEXT,
+  pending_approval       INTEGER NOT NULL DEFAULT 0,
+  preexisting            INTEGER NOT NULL DEFAULT 0,
+  program_id             INTEGER REFERENCES act_lookups(id),
+  approval_type_id       INTEGER REFERENCES act_lookups(id),
+  recovery_id            INTEGER REFERENCES act_lookups(id),
   entered_at             TEXT,
   entered_by             INTEGER REFERENCES act_staff(id),
   medical_reviewed_at    TEXT,
@@ -119,8 +144,13 @@ CREATE TABLE IF NOT EXISTS act_claims (
   financial_reviewed_by  INTEGER REFERENCES act_staff(id),
   settled_at             TEXT,
   settled_by             INTEGER REFERENCES act_staff(id),
-  created_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+  created_at             TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX IF NOT EXISTS ix_claims_member ON act_claims (employee_no);
+CREATE INDEX IF NOT EXISTS ix_claims_contract ON act_claims (contract_id);
+CREATE INDEX IF NOT EXISTS ix_claims_provider ON act_claims (provider_id);
+CREATE INDEX IF NOT EXISTS ix_claims_period ON act_claims (period_year, period_month);
+CREATE INDEX IF NOT EXISTS ix_claims_date ON act_claims (service_date);
 CREATE INDEX IF NOT EXISTS idx_act_claims_date ON act_claims(service_date);
 CREATE INDEX IF NOT EXISTS idx_act_claims_emp ON act_claims(employee_no);
 CREATE INDEX IF NOT EXISTS idx_act_claims_contract ON act_claims(contract_id, service_date);

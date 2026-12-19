@@ -170,8 +170,9 @@ export function seedDemo(db, q) {
     const no = String(100000 + i);
     const birthYear = ri(1965, 2002);
     const emp = { no, name, contractCode: c.code, contractId: contractIds[c.code], contract: c, birthYear, gender: male ? 'male' : 'female', dependents: [] };
-    q.run(db, `INSERT INTO act_members (employee_no, full_name, relation, contract_id, gender, birth_year, hire_date)
+    const memberRow = q.run(db, `INSERT INTO act_members (employee_no, full_name, relation, contract_id, gender, birth_year, hire_date)
       VALUES (?,?, 'employee', ?,?,?,?)`, no, name, emp.contractId, emp.gender, birthYear, dateOnly(ri(2005, 2025), ri(1, 12), ri(1, 28)));
+    emp.memberId = memberRow.lastId;
     q.run(db, `INSERT INTO act_limits (employee_no, contract_id, period_start, period_end, max_limit_piasters)
       VALUES (?,?,?,?,?)`, no, emp.contractId, c.period_start, c.period_end, c.limit);
     // تابعين: ٦٠٪ من الموظفين عندهم تابع أو اتنين
@@ -195,11 +196,11 @@ export function seedDemo(db, q) {
   const claimsPerMonth = { 1: 1900, 2: 1850, 3: 2100, 4: 2050, 5: 2150, 6: 2200, 7: 2300, 8: 2400, 9: 2350, 10: 2250, 11: 2150, 12: 1250 };
   let claimSeq = 0;
   const insertClaim = db.prepare(`INSERT INTO act_claims
-    (claim_no, source_system, employee_no, member_name, contract_id, provider_id, provider_name_raw, service_id, service_name_raw,
+    (claim_no, source_system, employee_no, member_id, contract_id, provider_id, service_id,
      service_date, period_year, period_month, billed_piasters, approved_piasters, patient_share_piasters, paid_piasters, deduction_piasters,
      status, sector, bucket, care_type, exception_reason, rejection_reason, entered_at, entered_by, medical_reviewed_at, medical_reviewed_by,
      financial_reviewed_at, financial_reviewed_by, settled_at, settled_by)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
 
   const claims = [];
   const RANDOM_REASONS = EXCEPTION_REASONS.filter((r) => r.code !== 'over_max_limit');
@@ -247,7 +248,7 @@ export function seedDemo(db, q) {
 
     claimSeq += 1;
     const row = [
-      `CLM-2026-${String(claimSeq).padStart(5, '0')}`, 'demo', emp.no, emp.name, contractId, provider.id, provider.name, service.id, service.name,
+      `CLM-2026-${String(claimSeq).padStart(5, '0')}`, 'demo', emp.no, emp.memberId, contractId, provider.id, service.id,
       serviceDate.toISOString().slice(0, 10), 2026, month, billed, approved, patientShare, paid, deduction,
       st, provider.sector, provider.class === 'gov_insurance' ? 'gov_savings' : provider.class === 'factory_clinic' ? 'factory_savings' : (provider.class || 'network'), service.care, exc, isRejected ? 'الخدمة غير مطابقة للتشخيص' : null,
       iso(entered.getUTCFullYear(), entered.getUTCMonth() + 1, entered.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.data_entry),
@@ -339,11 +340,11 @@ export function seedDemo(db, q) {
     const amount = Math.round(svc.price * 2.2 * (0.85 + rnd() * 0.4));
     claimSeq += 1;
     q.run(db, `INSERT INTO act_claims
-      (claim_no, source_system, employee_no, member_name, contract_id, provider_id, service_id, service_name_raw,
+      (claim_no, source_system, employee_no, member_id, contract_id, provider_id, service_id,
        service_date, period_year, period_month, billed_piasters, approved_piasters, patient_share_piasters, paid_piasters,
        status, sector, bucket, care_type, claimed_piasters, pending_approval)
-      VALUES (?,?,?,?,?,NULL,?,?,?,?,?,0,0,0,0,'received','external','network',?,?,1)`,
-      `CLM-2026-${String(claimSeq).padStart(5, '0')}`, 'demo', emp.no, emp.name, emp.contractId, svc.id, svc.name,
+      VALUES (?,?,?,?,?,NULL,?,?,?,?,0,0,0,0,'received','external','network',?,?,1)`,
+      `CLM-2026-${String(claimSeq).padStart(5, '0')}`, 'demo', emp.no, emp.memberId, emp.contractId, svc.id,
       dateOnly(2026, month, day), 2026, month, svc.care, amount);
   }
 

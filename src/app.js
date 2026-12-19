@@ -177,8 +177,8 @@ export function createApp(db) {
     // الصفوف اللي دخلت بالاسم ده بتروح للعقد الجديد فورًا (مصدر واحد للحقيقة)
     const alias = q.get(db, 'SELECT alias FROM act_contract_aliases WHERE id = ?', id);
     if (alias && contractId) {
-      q.run(db, 'UPDATE act_claims SET contract_id = ? WHERE lower(client_org) = lower(?)', contractId, alias.alias);
-      q.run(db, 'UPDATE act_members SET contract_id = ? WHERE lower(employee_no) IN (SELECT lower(employee_no) FROM act_claims WHERE lower(client_org) = lower(?))', contractId, alias.alias);
+      q.run(db, 'UPDATE act_claims SET contract_id = ? WHERE client_org_id = ?', contractId, id);
+      q.run(db, 'UPDATE act_members SET contract_id = ? WHERE employee_no IN (SELECT employee_no FROM act_claims WHERE client_org_id = ?)', contractId, id);
     }
     res.redirect('/contracts?ok=1');
   });

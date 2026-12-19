@@ -70,7 +70,7 @@ test('الاستيراد: خريطة، تحقق، إدخال، ومنع التك
 
   const { map, unknown } = buildColumnMap(sheet.headers);
   assert.equal(unknown.length, 0, 'كل الأعمدة معروفة');
-  for (const f of ['employee_no', 'service_date', 'billed', 'form_id', 'provider_name', 'act_name', 'service_status']) {
+  for (const f of ['employee_no', 'service_date', 'billed', 'provider_name', 'act_name', 'service_status']) {
     assert.ok(map[f] != null, f);
   }
 
@@ -83,7 +83,7 @@ test('الاستيراد: خريطة، تحقق، إدخال، ومنع التك
   assert.equal(stats.members, 1, 'المشترك اتضاف مرة واحدة');
   assert.equal(stats.rejected, 1);
 
-  const claims = q.all(db, 'SELECT form_id, billed_piasters, approved_piasters, patient_share_piasters, status, sector, service_type, act_name FROM act_claims ORDER BY form_id');
+  const claims = q.all(db, 'SELECT claim_no, billed_piasters, approved_piasters, patient_share_piasters, status, sector FROM act_claims ORDER BY claim_no');
   assert.equal(claims.length, 3);
   assert.equal(Number(claims[0].billed_piasters), 140000, 'الاستهلاك = DUE_LIMIT بالقرش');
   assert.equal(Number(claims[0].approved_piasters), 140000);
@@ -118,7 +118,7 @@ test('مقدم خدمة فاضي (PROVIDER_ENG_NAME) = موافقة لسه ما 
   assert.equal(stats.pendingRows, 1, 'صف واحد اتحفظ كموافقة معلقة');
   assert.equal(stats.pendingAmount, 90000, 'مبلغ الموافقة بالقرش');
 
-  const pending = q.get(db, "SELECT * FROM act_claims WHERE form_id = 'F-2002'");
+  const pending = q.get(db, "SELECT * FROM act_claims WHERE claim_no = 'ND-F-2002'");
   assert.equal(Number(pending.pending_approval), 1);
   assert.equal(Number(pending.billed_piasters), 0, 'مش داخل في الاستهلاك');
   assert.equal(Number(pending.claimed_piasters), 90000, 'المبلغ محفوظ للعرض');

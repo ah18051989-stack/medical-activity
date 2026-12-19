@@ -8,6 +8,7 @@ import { MEDRIGHT_COLUMNS, columnFor, normalizeHeader, PENDING_PROVIDER_NAMES } 
 import { canonicalService } from './service-names.js';
 import { resolveProvider } from './provider-identity.js';
 import { claimKeyFactory } from './claim-key.js';
+import { makeRefCache } from './refs.js';
 
 const n = (x) => Number(String(x ?? '').toString().replace(/[^0-9.\-]/g, '') || 0);
 const money = (x) => Math.round(n(x) * 100);
@@ -85,9 +86,9 @@ function categoryFor(serviceType) {
 export function resolveContract(db, rawOrg, { sourceSystem = 'medright', fallbackCode = null, createAlias = true } = {}) {
   const alias = clean(rawOrg);
   if (alias) {
-    const hit = q.get(db, `SELECT a.contract_id, c.code FROM act_contract_aliases a
+    const hit = q.get(db, `SELECT a.id, a.contract_id, c.code FROM act_contract_aliases a
       LEFT JOIN act_contracts c ON c.id = a.contract_id WHERE a.source_system = ? AND lower(a.alias) = lower(?)`, sourceSystem, alias);
-    if (hit && hit.contract_id) return { id: Number(hit.contract_id), code: hit.code, mapped: true, alias };
+    if (hit && hit.contract_id) return { id: Number(hit.contract_id), code: hit.code, mapped: true, alias, aliasId: Number(hit.id) };
     if (hit && !hit.contract_id) {
       // اسم معروف بس مش مربوط بعقد
       if (fallbackCode) {
@@ -97,16 +98,18 @@ export function resolveContract(db, rawOrg, { sourceSystem = 'medright', fallbac
           return { id: Number(fb.id), code: fb.code, mapped: true, alias };
         }
       }
-      return { id: null, code: null, mapped: false, alias };
+      return { id: null, code: null, mapped: false, alias, aliasId: Number(hit.id) };
     }
   }
   const fb = fallbackCode ? q.get(db, 'SELECT id, code FROM act_contracts WHERE code = ?', fallbackCode) : null;
+  let aliasId = null;
   if (alias && createAlias) {
-    q.run(db, 'INSERT INTO act_contract_aliases (source_system, alias, contract_id, note) VALUES (?,?,?,?)',
+    const r = q.run(db, 'INSERT INTO act_contract_aliases (source_system, alias, contract_id, note) VALUES (?,?,?,?)',
       sourceSystem, alias, fb ? fb.id : null, 'اتسجلت تلقائيًا وقت الاستيراد');
+    aliasId = Number(r.lastId);
   }
-  if (fb) return { id: Number(fb.id), code: fb.code, mapped: true, alias: alias || null };
-  return { id: null, code: null, mapped: false, alias: alias || null };
+  if (fb) return { id: Number(fb.id), code: fb.code, mapped: true, alias: alias || null, aliasId };
+  return { id: null, code: null, mapped: false, alias: alias || null, aliasId };
 }
 
 export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename = '', sourceSystem = 'medright' } = {}) {
@@ -123,6 +126,7 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
   let seq = 0;
   // مفتاح ثابت لكل صف: نفس الصف لو اترفع تاني بيطلع نفس الكود (مفيش تكرار عند إعادة الرفع)
   const makeKey = claimKeyFactory('MR');
+  const refs = makeRefCache(db, q);
   const memberCache = new Map();
   const providerCache = new Map();
   const serviceCache = new Map();
@@ -176,7 +180,7 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
     const insuredShare = money(get('patient_share'));
     const claimNo0 = clean(get('claim_no')) || clean(get('form_id'));
     if (!card || !date) { stats.skipped += 1; continue; }
-    if (claimNo0 && q.get(db, 'SELECT id FROM act_claims WHERE form_id = ?', claimNo0)) { stats.duplicates += 1; continue; }
+    // التكرار بيتحدد من كود المطالبة الثابت (بصمة الصف) تحت
 
     const providerName = clean(get('provider_name'));
     const isPending = !providerName || PENDING_PROVIDER_NAMES.includes(providerName.toUpperCase());
@@ -211,30 +215,25 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
     // منع التكرار: لو نفس كود المطالبة موجود (أو نفس الصف بنفس المفتاح المولّد) بنتخطاه
     if (q.get(db, 'SELECT id FROM act_claims WHERE claim_no = ?', claimNo)) { stats.duplicates += 1; continue; }
     q.run(db, `INSERT INTO act_claims
-      (claim_no, source_system, source_file_id, employee_no, member_name, contract_id, provider_id, provider_name_raw, service_id, service_name_raw,
-       service_date, period_year, period_month, billed_piasters, approved_piasters, patient_share_piasters, paid_piasters, deduction_piasters,
-       status, sector, bucket, care_type, exception_reason, rejection_reason, form_id, plan_name, claim_type, service_type,
-       diagnosis_text, comments, claimed_piasters, discount_piasters, pending_approval,
-       preexisting, program_type, approval_type, recovery_type, exception_amount_piasters, fund_type, fund_name,
-       service_group, prescription_id, prescription_code, approval_no, service_status, client_org, insurance_company,
-       provider_source_code, raw)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      claimNo, sourceSystem, importId, card, clean(get('member_name')) || card, contract.id, provider.id, providerName || null,
-      service.id, clean(get('service_type')) || null, date, y, mo,
-      billed, billed, insuredShare, billed, discount,
+      (claim_no, source_system, source_file_id, employee_no, member_id, contract_id, client_org_id, provider_id, service_id, plan_id,
+       service_date, period_year, period_month, billed_piasters, approved_piasters, patient_share_piasters,
+       paid_piasters, deduction_piasters, claimed_piasters, discount_piasters, exception_amount_piasters,
+       status, sector, bucket, care_type, service_group, exception_reason, rejection_reason,
+       approval_no, pending_approval, preexisting, program_id, approval_type_id, recovery_id)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      claimNo, sourceSystem, importId, card, member.id, contract.id, contract.aliasId || null, provider.id, service.id,
+      refs.planId(clean(get('plan_name'))),
+      date, y, mo,
+      billed, billed, insuredShare, billed, discount, requested, discount, exceptionAmount,
       rejected ? 'rejected' : 'paid', bucket === 'medical_sector' ? 'internal' : 'external', bucket,
-      chronic ? 'chronic' : 'acute',
+      chronic ? 'chronic' : 'acute', serviceGroup.code,
       exceptionAmount > 0 ? 'استثناء بمبلغ' : null,
       clean(get('rejection_reason')) || null,
-      claimNo0 || null, clean(get('plan_name')) || null, clean(get('approval_type')) || null, clean(get('service_type')) || null,
-      null, null, requested, discount, isPending ? 1 : 0,
-      yes(get('preexisting')) ? 1 : 0, clean(get('program_type')) || null, clean(get('approval_type')) || null,
-      clean(get('recovery_type')) || null, exceptionAmount, clean(get('fund_type')) || null, clean(get('fund_name')) || null,
-      serviceGroup.code, clean(get('prescription_id')) || null, clean(get('prescription_code')) || null,
-      clean(get('approval_no')) || null, approvalStatus || null,
-      orgRaw || null, clean(get('insurance_company')) || null,
-      clean(get('provider_code')) || null,
-      JSON.stringify(row));
+      clean(get('approval_no')) || null, isPending ? 1 : 0,
+      yes(get('preexisting')) ? 1 : 0,
+      refs.lookupId('program', clean(get('program_type'))),
+      refs.lookupId('approval_type', clean(get('approval_type'))),
+      refs.lookupId('recovery', clean(get('recovery_type'))));
 
     stats.inserted += 1;
     if (rejected) stats.rejected += 1;

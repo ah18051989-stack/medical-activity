@@ -15,7 +15,8 @@ try {
 }
 
 export const TABLES = ['act_exceptions', 'act_limits', 'act_budgets', 'act_claims', 'act_imports', 'act_staff',
-  'act_members', 'act_services', 'act_providers', 'act_contracts', 'act_contract_aliases', 'act_provider_links', 'act_meta'];
+  'act_members', 'act_services', 'act_providers', 'act_contracts', 'act_contract_aliases', 'act_provider_links',
+  'act_plans', 'act_lookups', 'act_meta'];
 
 function pickDriver(dbPath, opts = {}) {
   const url = opts.databaseUrl ?? process.env.DATABASE_URL ?? '';
@@ -47,6 +48,7 @@ export function openDb(dbPath, opts = {}) {
 
 // أعمدة بتتضاف للجداول الموجودة (ترقية قاعدة قديمة من غير فقد بيانات)
 const COLUMN_UPGRADES = [
+  // أعضاء
   ['act_members', 'member_id_ext', 'TEXT'],
   ['act_members', 'company_name', 'TEXT'],
   ['act_members', 'plan_name', 'TEXT'],
@@ -62,61 +64,27 @@ const COLUMN_UPGRADES = [
   ['act_members', 'limit_delivery', 'INTEGER'],
   ['act_members', 'policy_start', 'TEXT'],
   ['act_members', 'policy_end', 'TEXT'],
-  ['act_claims', 'form_id', 'TEXT'],
-  ['act_claims', 'approval_no', 'TEXT'],
-  ['act_claims', 'visit_no', 'TEXT'],
-  ['act_claims', 'batch_no', 'TEXT'],
-  ['act_claims', 'claim_type', 'TEXT'],
-  ['act_claims', 'service_status', 'TEXT'],
-  ['act_claims', 'service_type', 'TEXT'],
-  ['act_claims', 'act_name', 'TEXT'],
-  ['act_claims', 'drug_category', 'TEXT'],
-  ['act_claims', 'icd_code', 'TEXT'],
-  ['act_claims', 'diagnosis_text', 'TEXT'],
-  ['act_claims', 'comments', 'TEXT'],
-  ['act_claims', 'provider_ext_id', 'TEXT'],
-  ['act_claims', 'provider_type', 'TEXT'],
-  ['act_claims', 'company_name', 'TEXT'],
-  ['act_claims', 'plan_name', 'TEXT'],
-  ['act_claims', 'cost_center', 'TEXT'],
-  ['act_claims', 'relation_name', 'TEXT'],
-  ['act_claims', 'member_id_ext', 'TEXT'],
-  ['act_claims', 'dob', 'TEXT'],
-  ['act_claims', 'age', 'INTEGER'],
-  ['act_claims', 'quantity', 'REAL'],
-  ['act_claims', 'discount_piasters', 'INTEGER'],
-  ['act_claims', 'ins_amount_piasters', 'INTEGER'],
-  ['act_claims', 'client_share_piasters', 'INTEGER'],
-  ['act_claims', 'member_share_piasters', 'INTEGER'],
-  ['act_claims', 'debit_value_piasters', 'INTEGER'],
-  ['act_claims', 'receiving_date', 'TEXT'],
-  ['act_claims', 'eff_date', 'TEXT'],
-  ['act_claims', 'cancel_date', 'TEXT'],
-  ['act_claims', 'is_exception_fund', 'TEXT'],
-  ['act_claims', 'is_from_pef', 'TEXT'],
-  ['act_claims', 'nd_claim_id', 'TEXT'],
-  ['act_claims', 'debit_memo', 'TEXT'],
-  ['act_claims', 'raw', 'TEXT'],
+  // مقدمي الخدمة
   ['act_providers', 'class', "TEXT NOT NULL DEFAULT 'network'"],
   ['act_providers', 'is_client', 'INTEGER NOT NULL DEFAULT 0'],
   ['act_providers', 'client_entity', 'TEXT'],
+  ['act_providers', 'canonical_key', 'TEXT'],
+  // المطالبات: الشكل الخفيف بس (الأعمدة النصية القديمة اتشالت — شوف docs/lean-claims-schema-plan.md)
+  ['act_claims', 'member_id', 'INTEGER'],
+  ['act_claims', 'client_org_id', 'INTEGER'],
+  ['act_claims', 'plan_id', 'INTEGER'],
   ['act_claims', 'bucket', "TEXT NOT NULL DEFAULT 'network'"],
   ['act_claims', 'claimed_piasters', 'INTEGER'],
+  ['act_claims', 'discount_piasters', 'INTEGER'],
+  ['act_claims', 'ins_amount_piasters', 'INTEGER'],
+  ['act_claims', 'exception_amount_piasters', 'INTEGER'],
+  ['act_claims', 'approval_no', 'TEXT'],
   ['act_claims', 'pending_approval', 'INTEGER NOT NULL DEFAULT 0'],
   ['act_claims', 'preexisting', 'INTEGER NOT NULL DEFAULT 0'],
-  ['act_claims', 'program_type', 'TEXT'],
-  ['act_claims', 'approval_type', 'TEXT'],
-  ['act_claims', 'recovery_type', 'TEXT'],
-  ['act_claims', 'exception_amount_piasters', 'INTEGER'],
-  ['act_claims', 'fund_type', 'TEXT'],
-  ['act_claims', 'fund_name', 'TEXT'],
-  ['act_claims', 'prescription_id', 'TEXT'],
-  ['act_claims', 'prescription_code', 'TEXT'],
   ['act_claims', 'service_group', 'TEXT'],
-  ['act_claims', 'client_org', 'TEXT'],
-  ['act_claims', 'insurance_company', 'TEXT'],
-  ['act_claims', 'provider_source_code', 'TEXT'],
-  ['act_providers', 'canonical_key', 'TEXT'],
+  ['act_claims', 'program_id', 'INTEGER'],
+  ['act_claims', 'approval_type_id', 'INTEGER'],
+  ['act_claims', 'recovery_id', 'INTEGER'],
 ];
 
 export function migrate(db, schemaPath = path.join(here, 'schema.sql')) {

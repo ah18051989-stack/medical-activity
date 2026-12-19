@@ -6,6 +6,7 @@ import { NICEDEER_COLUMNS, columnFor, normalizeHeader } from './nicedeer-columns
 import { canonicalService } from './service-names.js';
 import { resolveProvider } from './provider-identity.js';
 import { claimKeyFactory } from './claim-key.js';
+import { makeRefCache } from './refs.js';
 import { bucketForClass } from './buckets.js';
 
 const n = (x) => Number(String(x ?? '').toString().replace(/[^0-9.\-]/g, '') || 0);
@@ -131,6 +132,7 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
   const importId = importRow.lastId;
 
   const makeKey = claimKeyFactory('ND');
+  const refs = makeRefCache(db, q);
   const stats = { rows: 0, inserted: 0, skipped: 0, duplicates: 0, members: 0, providers: 0, services: 0, rejected: 0, exceptions: 0, movedRows: 0, movedAmount: 0, pendingRows: 0, pendingAmount: 0 };
   const memberCache = new Map();
   const providerCache = new Map();
@@ -213,7 +215,8 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
     let ins = money(get('ins_amount'));
     const formId = clean(get('form_id'));
     if (!card || !date || (due <= 0 && claimed <= 0)) { stats.skipped += 1; continue; }
-    if (formId && q.get(db, 'SELECT id FROM act_claims WHERE form_id = ?', formId)) { stats.duplicates += 1; continue; }
+    // منع التكرار: FORM_ID بقى جزء من كود المطالبة نفسه (ND-<FORM_ID>)
+    if (formId && q.get(db, 'SELECT id FROM act_claims WHERE claim_no = ?', `ND-${formId}`)) { stats.duplicates += 1; continue; }
 
     const member = getMember(card, clean(get('member_name')), row);
     const provider = getProvider(row);
@@ -250,32 +253,25 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
     const providerKey = provider.pending ? 'pending' : (provider.id || 'pending');
     const providerId = provider.id || null;
     q.run(db, `INSERT INTO act_claims
-      (claim_no, source_system, source_file_id, employee_no, member_name, contract_id, provider_id, provider_name_raw, service_id, service_name_raw,
-       service_date, period_year, period_month, billed_piasters, approved_piasters, patient_share_piasters, paid_piasters, deduction_piasters,
-       status, sector, bucket, care_type, exception_reason, rejection_reason, settled_at,
-       form_id, approval_no, visit_no, batch_no, claim_type, service_status, service_type, act_name, drug_category, icd_code, diagnosis_text,
-       comments, provider_ext_id, provider_type, company_name, plan_name, cost_center, relation_name, member_id_ext, dob, age, quantity,
-       discount_piasters, ins_amount_piasters, client_share_piasters, member_share_piasters, debit_value_piasters,
-       receiving_date, eff_date, cancel_date, is_exception_fund, is_from_pef, nd_claim_id, debit_memo, raw, claimed_piasters, pending_approval, service_group)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      claimNo, sourceSystem, importId, card, clean(get('member_name')) || card, contract.id, providerId, clean(get('provider_name')) || null,
-      service.id, clean(get('act_name')) || clean(get('service_type')) || null, date, y, mo,
-      due, due, patientShare, Math.max(due - debit, 0), discount,
+      (claim_no, source_system, source_file_id, employee_no, member_id, contract_id, provider_id, service_id, plan_id,
+       service_date, period_year, period_month, billed_piasters, approved_piasters, patient_share_piasters,
+       paid_piasters, deduction_piasters, claimed_piasters, discount_piasters, ins_amount_piasters,
+       status, sector, bucket, care_type, service_group, exception_reason, rejection_reason,
+       approval_no, pending_approval, preexisting, entered_at, settled_at)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      claimNo, sourceSystem, importId, card, member.id, contract.id, providerId, service.id,
+      refs.planId(clean(get('plan_name'))),
+      date, y, mo,
+      due, due, patientShare, Math.max(due - debit, 0), discount, claimed, discount, ins,
       status, /^yes$/i.test(clean(get('sector'))) ? 'internal' : 'external',
-      bucketForClass(provider.class || 'network'), 'acute',
-      isException ? 'استثناء من وعاء الاستثناءات' : null, status === 'rejected' ? clean(get('service_status')) : null,
-      clean(get('receiving_date')) ? parseDate(get('receiving_date')) : null,
-      formId || null, clean(get('approval_no')) || null, clean(get('visit_no')) || null, clean(get('batch_no')) || null,
-      claimType, clean(get('service_status')) || null, clean(get('service_type')) || null, clean(get('act_name')) || null,
-      clean(get('drug_category')) || null, clean(get('icd_code')) || null, clean(get('diagnosis_text')) || null,
-      clean(get('comments')) || null, clean(get('provider_ext_id')) || null, clean(get('provider_type')) || null,
-      clean(get('company_name')) || null, clean(get('plan_name')) || null, clean(get('cost_center')) || null,
-      clean(get('relation_name')) || null, clean(get('member_id_ext')) || null, clean(get('dob')) || null,
-      Number(get('age')) || null, Number(get('quantity')) || null,
-      discount, ins, money(get('client_share')), money(get('member_share')), debit,
-      parseDate(get('receiving_date')), parseDate(get('eff_date')), parseDate(get('cancel_date')),
-      clean(get('is_exception_fund')) || null, clean(get('is_from_pef')) || null, clean(get('nd_claim_id')) || null,
-      clean(get('debit_memo')) || null, JSON.stringify(row), claimed, provider.pending ? 1 : 0, serviceGroup.code);
+      bucketForClass(provider.class || 'network'), 'acute', serviceGroup.code,
+      isException ? 'استثناء من وعاء الاستثناءات' : null,
+      status === 'rejected' ? clean(get('service_status')) : null,
+      clean(get('approval_no')) || null,
+      provider.pending ? 1 : 0,
+      0,
+      parseDate(get('receiving_date')),
+      clean(get('receiving_date')) ? parseDate(get('receiving_date')) : null);
     stats.inserted += 1;
     if (status === 'rejected') stats.rejected += 1;
     if (isException) stats.exceptions += 1;

@@ -68,8 +68,11 @@ test('المعادلة: المطلوب = الخصم + نصيب التأمين + 
   assert.equal(Number(c1.discount_piasters), 10000);
   assert.equal(Number(c1.patient_share_piasters), 15000);
   assert.equal(Number(c1.claimed_piasters), 100000);
-  assert.equal(c1.plan_name, 'B Without Optical');
-  assert.equal(c1.program_type, 'Case Management');
+  // الخطة والبرنامج بقوا مفاتيح في جداول بحث
+  const plan = q.get(db, 'SELECT name FROM act_plans WHERE id = ?', c1.plan_id);
+  assert.equal(plan.name, 'B Without Optical');
+  const program = q.get(db, "SELECT name FROM act_lookups WHERE id = ? AND kind = 'program'", c1.program_id);
+  assert.equal(program.name, 'Case Management');
 
   const pend = q.get(db, "SELECT * FROM act_claims WHERE employee_no = '100557'");
   assert.equal(Number(pend.pending_approval), 1);
@@ -134,13 +137,13 @@ test('الاستيراد بيحمل العقد على كل صف من عمود ا
   assert.equal(stats.inserted, 3);
   const delta = q.get(db, "SELECT id FROM act_contracts WHERE code = 'DELTA'");
   q.run(db, "UPDATE act_contract_aliases SET contract_id = ? WHERE alias = 'El-Araby Group'", delta.id);
-  q.run(db, "UPDATE act_claims SET contract_id = ? WHERE client_org = 'El-Araby Group'", delta.id);
-  const byOrg = Object.fromEntries(q.all(db, `SELECT c.client_org, ct.code FROM act_claims c
-    LEFT JOIN act_contracts ct ON ct.id = c.contract_id`).map((r) => [r.client_org, r.code]));
+  q.run(db, "UPDATE act_claims SET contract_id = ? WHERE employee_no = '100562'", delta.id);
+  const byOrg = Object.fromEntries(q.all(db, `SELECT c.employee_no, ct.code FROM act_claims c
+    LEFT JOIN act_contracts ct ON ct.id = c.contract_id`).map((r) => [r.employee_no, r.code]));
   // الملف جاي بعقد احتياطي (CAIRO)، فالأسماء الجديدة بتتسجل وبتتربط بيه لحد ما تتربط بعقد تاني
-  assert.equal(byOrg['El-Araby Cairo'], 'CAIRO');
-  assert.equal(byOrg['El-Araby Group'], 'DELTA');
-  assert.equal(byOrg['شركة مش مربوطة'], 'CAIRO');
+  assert.equal(byOrg['100561'], 'CAIRO');
+  assert.equal(byOrg['100562'], 'DELTA');
+  assert.equal(byOrg['100563'], 'CAIRO');
   assert.equal(stats.unmappedOrgs.length, 0, 'مع عقد احتياطي كل الأسماء بتتربط');
 
   // مفيش استيراد من غير عقد: العقد لازم يتحدد للملف، والاسم الجديد بيتسجل ويتربط بيه

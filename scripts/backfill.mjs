@@ -42,7 +42,7 @@ const out = tx(db, () => {
 
   // (١ب) نوع الخدمة الموحّد: بنعيد حسابه لكل الصفوف من اسم الخدمة (Medright Claim Type / اسم NiceDeer)
   let groupFilled = 0;
-  const rowsForGroup = q.all(db, `SELECT c.id, COALESCE(s.name, c.service_name_raw) AS nm
+  const rowsForGroup = q.all(db, `SELECT c.id, s.name AS nm
     FROM act_claims c LEFT JOIN act_services s ON s.id = c.service_id`);
   for (const r of rowsForGroup) {
     const g = canonicalService(r.nm);
@@ -55,9 +55,11 @@ const out = tx(db, () => {
   report.serviceGroupBackfilled = groupFilled;
 
   // (١ج) هوية مقدم الخدمة: روابط لكل نظام مصدر من المطالبات الموجودة + مفتاح موحّد
+  // الروابط بقت متسجلة وقت الاستيراد؛ الـbackfill بيتأكد بس إن كل مقدم عنده رابط للمصدر
   const linkPairs = q.all(db, `SELECT DISTINCT c.source_system AS src, c.provider_id AS pid,
-      COALESCE(c.provider_source_code, c.provider_ext_id) AS code, c.provider_name_raw AS name
-    FROM act_claims c WHERE c.provider_id IS NOT NULL AND c.source_system IS NOT NULL`);
+      p.code AS code, p.name AS name
+    FROM act_claims c JOIN act_providers p ON p.id = c.provider_id
+    WHERE c.provider_id IS NOT NULL AND c.source_system IS NOT NULL`);
   let linksAdded = 0;
   for (const r of linkPairs) {
     const exists = q.get(db, `SELECT id FROM act_provider_links WHERE provider_id = ? AND source_system = ?

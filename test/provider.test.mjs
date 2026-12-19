@@ -43,9 +43,9 @@ test('هوية واحدة: نفس الكود في نظامين = مقدم واح
 test('شيت التصنيف: داخل/خارج من الملف، وبيتطبق على المطالبات', () => {
   const db = db0();
   const p = resolveProvider(db, { sourceSystem: 'medright', code: 'P-100', name: 'مستشفى النيل' });
-  q.run(db, `INSERT INTO act_claims (claim_no, source_system, employee_no, member_name, contract_id, provider_id, service_date,
+  q.run(db, `INSERT INTO act_claims (claim_no, source_system, employee_no, contract_id, provider_id, service_date,
     period_year, period_month, billed_piasters, approved_piasters, status, sector, bucket, care_type, pending_approval)
-    VALUES ('T-1','medright','1001','موظف','1',?,'2026-07-10',2026,7,100000,100000,'paid','external','network','acute',0)`, p.id);
+    VALUES ('T-1','medright','1001','1',?,'2026-07-10',2026,7,100000,100000,'paid','external','network','acute',0)`, p.id);
 
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([

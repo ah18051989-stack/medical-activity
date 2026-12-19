@@ -96,14 +96,15 @@ export function overview(db, q, f) {
   const byCare = q.all(db, `SELECT c.care_type, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims
     FROM act_claims c WHERE ${w.sql} GROUP BY c.care_type`, ...w.params);
 
-  const topEmployees = q.all(db, `SELECT c.employee_no, MAX(c.member_name) AS name, MAX(ct.name) AS contract,
+  const topEmployees = q.all(db, `SELECT c.employee_no, MAX(m.full_name) AS name, MAX(ct.name) AS contract,
       SUM(c.billed_piasters) AS amount, COUNT(*) AS claims, SUM(CASE WHEN c.exception_reason IS NOT NULL THEN 1 ELSE 0 END) AS exceptions
     FROM act_claims c LEFT JOIN act_contracts ct ON ct.id = c.contract_id
+    LEFT JOIN act_members m ON m.id = c.member_id
     WHERE ${w.sql} GROUP BY c.employee_no ORDER BY amount DESC LIMIT 10`, ...w.params);
 
-  const topDrugs = q.all(db, `SELECT c.service_name_raw AS name, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims
+  const topDrugs = q.all(db, `SELECT s.name AS name, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims
     FROM act_claims c JOIN act_services s ON s.id = c.service_id
-    WHERE ${w.sql} AND s.category = 'drug' GROUP BY c.service_name_raw ORDER BY amount DESC LIMIT 10`, ...w.params);
+    WHERE ${w.sql} AND s.category = 'drug' GROUP BY s.name ORDER BY amount DESC LIMIT 10`, ...w.params);
 
   const exceptionsByReason = q.all(db, `SELECT e.reason_code, e.reason_text, COUNT(*) AS count, SUM(e.amount_piasters) AS amount
     FROM act_exceptions e LEFT JOIN act_claims c ON c.id = e.claim_id WHERE ${ew.sql}
@@ -239,12 +240,13 @@ export function exceptions(db, q, f) {
       SUM(CASE WHEN e.status = 'approved' THEN 1 ELSE 0 END) AS approved, SUM(CASE WHEN e.status = 'pending' THEN 1 ELSE 0 END) AS pending
     FROM act_exceptions e LEFT JOIN act_claims c ON c.id = e.claim_id WHERE ${ew.sql}
     GROUP BY e.reason_code, e.reason_text ORDER BY amount DESC`, ...ew.params);
-  const rows = q.all(db, `SELECT e.exception_no, e.employee_no, c.member_name, ct.name AS contract, s.name AS service,
+  const rows = q.all(db, `SELECT e.exception_no, e.employee_no, m.full_name AS member_name, ct.name AS contract, s.name AS service,
       p.name AS provider, e.reason_text, e.amount_piasters, e.status, e.decided_at, st.name AS decided_by, c.service_date
     FROM act_exceptions e
     LEFT JOIN act_claims c ON c.id = e.claim_id
     LEFT JOIN act_contracts ct ON ct.id = e.contract_id
     LEFT JOIN act_services s ON s.id = e.service_id
+    LEFT JOIN act_members m ON m.id = c.member_id
     LEFT JOIN act_providers p ON p.id = e.provider_id
     LEFT JOIN act_staff st ON st.id = e.decided_by
     WHERE ${ew.sql} ORDER BY e.amount_piasters DESC LIMIT 200`, ...ew.params);
@@ -281,13 +283,14 @@ export function limits(db, q, f) {
 // ===== ٦) أعلى الموظفين =====
 export function topEmployees(db, q, f) {
   const w = whereClause(f);
-  const rows = q.all(db, `SELECT c.employee_no, MAX(c.member_name) AS name, MIN(ct.name) AS contract_name, COUNT(DISTINCT c.contract_id) AS contracts,
+  const rows = q.all(db, `SELECT c.employee_no, MAX(m.full_name) AS name, MIN(ct.name) AS contract_name, COUNT(DISTINCT c.contract_id) AS contracts,
       SUM(c.billed_piasters) AS amount, COUNT(*) AS claims,
       SUM(CASE WHEN c.care_type = 'chronic' THEN c.billed_piasters ELSE 0 END) AS chronic_amount,
       SUM(CASE WHEN c.sector = 'internal' THEN c.billed_piasters ELSE 0 END) AS internal_amount,
       (SELECT COUNT(*) FROM act_exceptions e WHERE e.employee_no = c.employee_no) AS exceptions,
       MAX(c.service_date) AS last_service
     FROM act_claims c LEFT JOIN act_contracts ct ON ct.id = c.contract_id
+    LEFT JOIN act_members m ON m.id = c.member_id
     WHERE ${w.sql} GROUP BY c.employee_no ORDER BY amount DESC LIMIT 100`, ...w.params);
   const detail = q.all(db, `SELECT s.category, SUM(c.billed_piasters) AS amount FROM act_claims c
     JOIN act_services s ON s.id = c.service_id WHERE ${w.sql} GROUP BY s.category ORDER BY amount DESC`, ...w.params);
@@ -437,12 +440,12 @@ export function contractsMapping(db, q) {
         AND c.bucket NOT IN ('gov_savings','factory_savings') AND COALESCE(c.pending_approval,0) = 0) AS consumption
     FROM act_contracts ct ORDER BY ct.id`);
   const aliases = q.all(db, `SELECT a.id, a.source_system, a.alias, a.contract_id, a.note,
-      (SELECT COUNT(*) FROM act_claims c WHERE lower(c.client_org) = lower(a.alias)) AS claims,
-      (SELECT COALESCE(SUM(c.billed_piasters),0) FROM act_claims c WHERE lower(c.client_org) = lower(a.alias)) AS amount
+      (SELECT COUNT(*) FROM act_claims c WHERE c.client_org_id = a.id) AS claims,
+      (SELECT COALESCE(SUM(c.billed_piasters),0) FROM act_claims c WHERE c.client_org_id = a.id) AS amount
     FROM act_contract_aliases a ORDER BY a.contract_id IS NULL DESC, a.source_system, a.alias`);
   // أسماء جهات موجودة على المطالبات ومش مربوطة بعقد
-  const unmapped = q.all(db, `SELECT COALESCE(c.client_org, '(فاضي)') AS org, COUNT(*) AS claims,
-      COALESCE(SUM(c.billed_piasters),0) AS amount
-    FROM act_claims c WHERE c.contract_id IS NULL GROUP BY COALESCE(c.client_org, '(فاضي)') ORDER BY claims DESC`);
+  const orphan = q.get(db, `SELECT COUNT(*) AS claims, COALESCE(SUM(c.billed_piasters),0) AS amount
+    FROM act_claims c WHERE c.contract_id IS NULL`);
+  const unmapped = Number(orphan.claims) > 0 ? [{ org: '(بدون عقد)', claims: Number(orphan.claims), amount: Number(orphan.amount) }] : [];
   return { contracts, aliases, unmapped };
 }
