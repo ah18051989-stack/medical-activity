@@ -70,8 +70,12 @@
   <section class="card">
     <div class="card-head">
       <h2><%= r.contract.name %> <small class="muted">· <%= r.contract.region %> · <%= r.contract.administrator %> · <%= fmt.dateAr(r.contract.period_start) %> → <%= fmt.dateAr(r.contract.period_end) %></small></h2>
-      <span class="src">ميزانية العقد السنوية: <%= fmt.egpShort(r.budgetYear) %> ج.م</span>
+      <span class="src">ميزانية العقد السنوية: <%= fmt.egpShort(r.budgetYear) %> ج.م · المقارنة على <%= r.monthsLabel %></span>
     </div>
+    <p class="caption" style="margin:6px 0 2px">
+      المقارنة على الشهور اللي عندنا بيانات فيها: <b><%= r.monthsLabel %></b><% if (r.dataFrom) { %> (البيانات من <%= fmt.dateAr(r.dataFrom + '-01') %> إلى <%= fmt.dateAr(r.dataTo + '-01') %>)<% } %>
+      — مش السنة كلها، عشان عقد بياناته بتبدأ متأخر ما تطلعش نسبته أقل من حقيقتها.
+    </p>
     <div class="contract-bar">
       <div class="contract-fig"><span>الفعلي</span><b><%= fmt.egpShort(r.actual) %></b></div>
       <div class="contract-fig"><span>المخصص للفترة</span><b><%= fmt.egpShort(r.allocated) %></b></div>

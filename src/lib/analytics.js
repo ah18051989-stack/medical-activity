@@ -76,7 +76,19 @@ export function overview(db, q, f) {
     : q.all(db, 'SELECT * FROM act_contracts ORDER BY id');
   const { fromYear, fromMonth, toYear, toMonth } = monthRange(f);
   const monthsInFilter = (toYear - fromYear) * 12 + (toMonth - fromMonth) + 1;
-  const budgetForPeriod = contracts.reduce((s, c) => s + n(c.budget_piasters) / 12 * monthsInFilter, 0);
+  // ميزانية الفترة بنفس قاعدة شاشة الميزانية: شهور كل عقد اللي عنده بيانات فيها فعلًا
+  const budgetForPeriod = contracts.reduce((s, c) => {
+    const cov = q.get(db, `SELECT MIN(period_year * 100 + period_month) AS a, MAX(period_year * 100 + period_month) AS b
+      FROM act_claims WHERE contract_id = ?`, c.id);
+    const winFrom = cov && cov.a ? Math.max(fromYear * 100 + fromMonth, Number(cov.a)) : fromYear * 100 + fromMonth;
+    const winTo = cov && cov.b ? Math.min(toYear * 100 + toMonth, Number(cov.b)) : toYear * 100 + toMonth;
+    const rows = q.all(db, 'SELECT month, amount_piasters FROM act_budget_months WHERE contract_id = ? AND year = ?', c.id, fromYear)
+      .filter((m) => { const k = fromYear * 100 + Number(m.month); return k >= winFrom && k <= winTo; });
+    if (rows.length) return s + rows.reduce((x, m) => x + n(m.amount_piasters), 0);
+    const covered = winTo >= winFrom
+      ? (Math.floor(winTo / 100) * 12 + (winTo % 100)) - (Math.floor(winFrom / 100) * 12 + (winFrom % 100)) + 1 : 0;
+    return s + n(c.budget_piasters) / 12 * covered;
+  }, 0);
 
   const monthly = q.all(db, `SELECT c.period_month AS month, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims
     FROM act_claims c WHERE ${w.sql} GROUP BY c.period_month ORDER BY c.period_month`, ...w.params);
@@ -163,7 +175,7 @@ export function budgetVsActual(db, q, f) {
     ? q.all(db, 'SELECT * FROM act_contracts WHERE id = ?', f.contractId)
     : q.all(db, 'SELECT * FROM act_contracts ORDER BY id');
   const { fromYear, fromMonth, toYear, toMonth } = monthRange(f);
-  const monthsInFilter = (toYear - fromYear) * 12 + (toMonth - fromMonth) + 1;
+  const filterMonths = (toYear - fromYear) * 12 + (toMonth - fromMonth) + 1;
 
   // نسب توزيع الميزانية: الخاصة بالعقد، وإلا العامة (contract_id فاضي)
   const splitRows = q.all(db, 'SELECT * FROM act_budget_split ORDER BY contract_id NULLS FIRST, id');
@@ -173,14 +185,36 @@ export function budgetVsActual(db, q, f) {
     // الميزانية الشهرية من ملف الميزانية (لو البند مربوط بالعقد) — بتغلب القسمة على ١٢
     const monthly = q.all(db, `SELECT month, amount_piasters FROM act_budget_months
       WHERE contract_id = ? AND year = ?`, c.id, fromYear);
-    const monthlyAllocated = monthly
-      .filter((m) => Number(m.month) >= fromMonth && Number(m.month) <= toMonth)
-      .reduce((s, m) => s + Number(m.amount_piasters), 0);
     const hasMonthly = monthly.length > 0;
+
+    // ===== نافذة المقارنة = الشهور اللي العقد عنده بيانات فيها فعلًا، متقاطعة مع فلتر الشاشة =====
+    // عقد بياناته بتبدأ في يونيو بيتقارن بميزانية يونيو→ديسمبر، مش السنة كلها.
+    const coverage = q.get(db, `SELECT MIN(period_year * 100 + period_month) AS a,
+        MAX(period_year * 100 + period_month) AS b FROM act_claims WHERE contract_id = ?`, c.id);
+    const dataFrom = coverage && coverage.a ? { y: Math.floor(Number(coverage.a) / 100), m: Number(coverage.a) % 100 } : null;
+    const dataTo = coverage && coverage.b ? { y: Math.floor(Number(coverage.b) / 100), m: Number(coverage.b) % 100 } : null;
+    const winFrom = dataFrom ? Math.max(fromYear * 100 + fromMonth, dataFrom.y * 100 + dataFrom.m) : fromYear * 100 + fromMonth;
+    const winTo = dataTo ? Math.min(toYear * 100 + toMonth, dataTo.y * 100 + dataTo.m) : toYear * 100 + toMonth;
+    const winFromY = Math.floor(winFrom / 100); const winFromM = winFrom % 100;
+    const winToY = Math.floor(winTo / 100); const winToM = winTo % 100;
+    const monthsInFilter = winTo >= winFrom ? (winToY - winFromY) * 12 + (winToM - winFromM) + 1 : 0;
+    const monthNames = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+    const monthsLabel = monthsInFilter
+      ? (monthsInFilter === 12 ? `السنة كاملة (${monthNames[0]} → ${monthNames[11]})`
+        : `${monthNames[winFromM - 1]} → ${monthNames[winToM - 1]} (${monthsInFilter} شهور)`)
+      : 'مفيش بيانات في الفترة';
+    const monthlyAllocated = monthly
+      .filter((m) => {
+        const key = fromYear * 100 + Number(m.month);
+        return key >= winFrom && key <= winTo;
+      })
+      .reduce((s, m) => s + Number(m.amount_piasters), 0);
+
+    const spendRange = periodRange('c', winFromY, winFromM, winToY, winToM);
     const spend = q.all(db, `SELECT s.category, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims
       FROM act_claims c JOIN act_services s ON s.id = c.service_id
-      WHERE c.contract_id = ? AND ((c.period_year * 100 + c.period_month) BETWEEN ? AND ?)
-      GROUP BY s.category`, c.id, fromYear * 100 + fromMonth, toYear * 100 + toMonth);
+      WHERE c.contract_id = ? AND ${spendRange.sql}
+      GROUP BY s.category`, c.id, ...spendRange.params);
     const spendMap = Object.fromEntries(spend.map((s) => [s.category, s]));
     const categories = [...new Set([...budget.map((b) => b.category), ...spend.map((s) => s.category)])];
     const catRows = categories.map((cat) => {
@@ -192,7 +226,9 @@ export function budgetVsActual(db, q, f) {
       const projection = elapsed > 0 ? actual / Math.min(elapsed, monthsInFilter) * policyMonths : 0;
       return { category: cat, allocated, actual, claims: n((spendMap[cat] || {}).claims), utilization: allocated ? actual / allocated : 0, variance: allocated - actual, projection, allocatedYear };
     }).sort((a, b) => b.actual - a.actual);
-    const totalAllocated = catRows.reduce((s, r) => s + r.allocated, 0);
+    // المخصص على مستوى العقد: من ملف الميزانية الشهرية لو موجود (هو المصدر)،
+    // وإلا من توزيع البنود على الشهور
+    const totalAllocated = hasMonthly ? monthlyAllocated : catRows.reduce((s, r) => s + r.allocated, 0);
     const totalActual = catRows.reduce((s, r) => s + r.actual, 0);
 
     // الميزانية مقابل الفعلي لكل بند من بنود التوزيع، على مستوى العقد
@@ -202,8 +238,8 @@ export function budgetVsActual(db, q, f) {
     const policyMonths = monthsBetween(c.period_start, c.period_end);
     const elapsed = Math.min(policyMonths, monthsBetween(c.period_start, asOf(f)));
     const lineRows = lines.map((l) => {
-      const params2 = [c.id, fromYear * 100 + fromMonth, toYear * 100 + toMonth];
-      let where = 'c.contract_id = ? AND ((c.period_year * 100 + c.period_month) BETWEEN ? AND ?)';
+      const params2 = [c.id, ...spendRange.params];
+      let where = `c.contract_id = ? AND ${spendRange.sql}`;
       if (l.service_group) { where += ' AND c.service_group = ?'; params2.push(l.service_group); }
       if (l.care_type) { where += ' AND c.care_type = ?'; params2.push(l.care_type); }
       const act = q.get(db, `SELECT COALESCE(SUM(c.billed_piasters),0) AS amount, COUNT(*) AS claims
@@ -241,12 +277,17 @@ export function budgetVsActual(db, q, f) {
       lines: lineRows,
       linesAllocated, linesActual,
       linesUtilization: linesAllocated ? linesActual / linesAllocated : 0,
+      // نافذة المقارنة: الشهور اللي البيانات بتغطيها فعلًا (وبتظهر على الشاشة)
+      monthsLabel,
+      monthsCovered: monthsInFilter,
+      dataFrom: dataFrom ? `${dataFrom.y}-${String(dataFrom.m).padStart(2, '0')}` : null,
+      dataTo: dataTo ? `${dataTo.y}-${String(dataTo.m).padStart(2, '0')}` : null,
     });
   }
   const splitTotal = Number(q.get(db, 'SELECT COALESCE(SUM(pct),0) AS s FROM act_budget_split WHERE contract_id IS NULL').s || 0);
   const split = splitRows.filter((x) => x.contract_id === null)
     .map((x) => ({ line_name: x.line_name, pct: Number(x.pct), service_group: x.service_group, care_type: x.care_type }));
-  return { rows, monthsInFilter, split, hasSplit: splitRows.length > 0, splitTotal };
+  return { rows, filterMonths, split, hasSplit: splitRows.length > 0, splitTotal };
 }
 
 function fullMonths(rows, f) {
