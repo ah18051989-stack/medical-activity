@@ -14,6 +14,8 @@ export const MEDRIGHT_COLUMNS = [
   { name: 'DEDUCTIBLE', use: USE.IGNORED, field: null, ar: 'مكرر لنصيب المشترك في كل الصفوف تقريبًا — مبيتجمعش تاني عشان الحساب ما يتضاعفش.' },
   { name: 'CHRONIC FORM ID', use: USE.USED, field: 'chronic_flag', ar: 'ده علم المزمن الحقيقي: شرطة (—) = مش مزمن، ورقم = مزمن.' },
   { name: 'DIAGNOSIS IS CHRONIC', use: USE.PASS, field: null, ar: 'وصف للتشخيص نفسه — مش بيحدد مزمن/حاد في المنصة (اللي بيحددها Chronic Form ID). بيتنقل زي ما هو.' },
+  { name: 'CARD NUMBER', use: USE.USED, field: 'card_no', ar: 'رقم الكارت عند Medright. مش الرقم الوظيفي، وبيتستخدم بس لما الرقم الوظيفي يكون فاضي (٢٨ صف في ملف الصعيد) عشان المطالبة ماتضيعش.' },
+  { name: 'CLAIM FORM ID', use: USE.USED, field: 'form_id', ar: 'رقم فورم المطالبة: الفورم الواحد بيحمل أكتر من سطر خدمة، فمش مفتاح لوحده — المفتاح = الفورم + سطر الخدمة.' },
   { name: 'APPROVAL ID', use: USE.USED, field: 'approval_no', ar: 'رقم الموافقة.' },
   { name: 'APPROVAL STATUS', use: USE.USED, field: 'approval_status', ar: 'حالة الموافقة عند Medright: مقبولة ولا مرفوضة — بيحدد حالة المطالبة في المنصة.' },
   { name: 'CLAIM TYPE', use: USE.USED, field: 'service_group', ar: 'نوع المطالبة = نوع الخدمة، وهو البُعد الموحّد اللي كل التقارير بتتجمع عليه (وبيترجم له اسم خدمة NiceDeer).' },
@@ -66,6 +68,18 @@ const ALIASES = {
   'MAIN_PROVIDER_NO': 'MAIN PROVIDER NO',
   'MAIN_PROVIDER_NUMBER': 'MAIN PROVIDER NO',
   'MAIN_PROVIDER_NAME': 'PROVIDER NAME',
+  'ACCIDENT_DATE': 'SERVICE DATE',
+  'WORK_ID': 'EMPLOYEE ID',
+  'INSURED_FULL_NAME_[LOC.]': 'MEMBER NAME',
+  'INSURED_FULL_NAME_[FOR.]': 'MEMBER NAME',
+  'INSURED_FULL_NAME_LOC': 'MEMBER NAME',
+  'INSURED_FULL_NAME_FOR': 'MEMBER NAME',
+  'REQUESTED_AMOUNT': 'REQUESTED',
+  'INSURANCE_SHARE_AMOUNT': 'INSURANCE SHARE',
+  'INSURED_SHARE_AMOUNT': 'INSURED SHARE',
+  'DISCOUNT_AMOUNT': 'DISCOUNT',
+  'DETAIL_SERVICE_NAME': 'SERVICE NAME',
+  'CLAIM_FORM_ID': 'CLAIM FORM ID',
 };
 
 export function normalizeHeader(h) {

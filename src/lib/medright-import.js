@@ -112,7 +112,7 @@ export function resolveContract(db, rawOrg, { sourceSystem = 'medright', fallbac
   return { id: null, code: null, mapped: false, alias: alias || null, aliasId };
 }
 
-export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename = '', sourceSystem = 'medright' } = {}) {
+export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename = '', sourceSystem = 'medright', keyState = new Map() } = {}) {
   const fallback = q.get(db, 'SELECT id FROM act_contracts WHERE code = ?', contractCode);
   // العقد لازم يتحدد للملف: منه بيتحدد المشترك والحدود والتقارير، ومفيش استيراد من غيره
   if (!fallback) throw new Error(`العقد ${contractCode || '(فاضي)'} مش موجود — حدد عقد الملف بـ --contract`);
@@ -125,7 +125,7 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
   const stats = { rows: 0, inserted: 0, skipped: 0, duplicates: 0, members: 0, providers: 0, services: 0, rejected: 0, chronic: 0, pendingRows: 0, pendingAmount: 0, exceptions: 0 };
   let seq = 0;
   // مفتاح ثابت لكل صف: نفس الصف لو اترفع تاني بيطلع نفس الكود (مفيش تكرار عند إعادة الرفع)
-  const makeKey = claimKeyFactory('MR');
+  const makeKey = claimKeyFactory('MR', keyState);
   const refs = makeRefCache(db, q);
   const memberCache = new Map();
   const providerCache = new Map();
@@ -172,7 +172,8 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
     if (!row || row.every((c) => clean(c) === '')) continue;
     stats.rows += 1;
     const get = (f) => (map[f] == null ? '' : row[map[f]]);
-    const card = clean(get('employee_no'));
+    // الرقم الوظيفي هو المفتاح؛ ولو فاضي بنرجع لرقم الكارت بدل ما الصف يتشال
+    const card = clean(get('employee_no')) || clean(get('card_no'));
     const date = parseDate(get('service_date'));
     const requested = money(get('claimed'));
     const insuranceShare = money(get('billed'));
@@ -208,9 +209,10 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
     if (isPending) { stats.pendingRows += 1; stats.pendingAmount += insuranceShare; }
 
     seq += 1;
+    // الفورم الواحد بيحمل أكتر من سطر خدمة، فالسطر نفسه داخل في المفتاح
     const claimNo = makeKey([
-      claimNo0, card, date, clean(get('service_type')), requested, discount, insuranceShare, insuredShare,
-      clean(get('approval_no')), clean(get('provider_code')) || providerName,
+      claimNo0, card, date, clean(get('service_type')), clean(get('service_name')), requested, discount,
+      insuranceShare, insuredShare, clean(get('approval_no')), clean(get('provider_code')) || providerName,
     ]);
     // منع التكرار: لو نفس كود المطالبة موجود (أو نفس الصف بنفس المفتاح المولّد) بنتخطاه
     if (q.get(db, 'SELECT id FROM act_claims WHERE claim_no = ?', claimNo)) { stats.duplicates += 1; continue; }

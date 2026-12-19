@@ -20,7 +20,8 @@ const zipPath = opt('zip');
 const natural = (a, b) => a.localeCompare(b, 'en', { numeric: true });
 
 function listParts(dir) {
-  const names = fs.readdirSync(dir).filter((f) => /\.(zip\.\d{3,}|z\d{2,}|part\d+|zip\.\d+)$/i.test(f));
+  // أسماء الأجزاء اللي بتطلع من أدوات التقسيم: x.zip.001 · x.zip.part01 · x.z01 · x.part1
+  const names = fs.readdirSync(dir).filter((f) => /\.(zip\.\d{3,}|zip\.part\d+|z\d{2,}|part\d+)$/i.test(f));
   return names.sort(natural).map((n) => path.join(dir, n));
 }
 

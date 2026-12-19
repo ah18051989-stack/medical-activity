@@ -41,6 +41,23 @@ export function providerTypeFromName(name) {
 }
 
 // بيرجّع { id, class, matchedBy, created }
+
+// ربط مقدم الخدمة بمصدره بشكل آمن: (النظام، الكود) فريد في الجدول،
+// ونفس الكود بيظهر في أكتر من ملف (القاهرة/الصعيد/الدلتا) — فبنحدّث الموجود بدل ما نكسر.
+function linkProvider(db, providerId, sourceSystem, srcCode, srcName) {
+  if (srcCode) {
+    const ex = q.get(db, 'SELECT id, provider_id FROM act_provider_links WHERE source_system = ? AND source_code = ?', sourceSystem, srcCode);
+    if (ex) {
+      if (Number(ex.provider_id) !== Number(providerId)) {
+        q.run(db, 'UPDATE act_provider_links SET provider_id = ? WHERE id = ?', providerId, ex.id);
+      }
+      return;
+    }
+  }
+  q.run(db, 'INSERT INTO act_provider_links (provider_id, source_system, source_code, source_name) VALUES (?,?,?,?)',
+    providerId, sourceSystem, srcCode, srcName);
+}
+
 export function resolveProvider(db, { sourceSystem, code = null, name = null, defaultClass = 'network' } = {}) {
   const srcCode = String(code ?? '').trim() || null;
   const srcName = String(name ?? '').trim() || null;
@@ -56,8 +73,7 @@ export function resolveProvider(db, { sourceSystem, code = null, name = null, de
     const cross = q.get(db, `SELECT p.id, p.class FROM act_provider_links l JOIN act_providers p ON p.id = l.provider_id
       WHERE l.source_code = ? LIMIT 1`, srcCode);
     if (cross) {
-      q.run(db, 'INSERT INTO act_provider_links (provider_id, source_system, source_code, source_name) VALUES (?,?,?,?)',
-        cross.id, sourceSystem, srcCode, srcName);
+      linkProvider(db, cross.id, sourceSystem, srcCode, srcName);
       return { id: Number(cross.id), class: cross.class, matchedBy: 'code_other_system', created: false };
     }
   }
@@ -65,8 +81,19 @@ export function resolveProvider(db, { sourceSystem, code = null, name = null, de
     const link = q.get(db, `SELECT p.id, p.class FROM act_provider_links l JOIN act_providers p ON p.id = l.provider_id
       WHERE l.source_system = ? AND lower(l.source_name) = lower(?)`, sourceSystem, srcName);
     if (link) {
-      if (srcCode) q.run(db, 'UPDATE act_provider_links SET source_code = ? WHERE provider_id = ? AND source_system = ? AND lower(source_name) = lower(?)',
-        srcCode, link.id, sourceSystem, srcName);
+      if (srcCode) {
+        // الكود ممكن يكون متسجل بالفعل على مقدم تاني في نفس النظام — ساعتها بنسيب الصف زي ما هو
+        const taken = q.get(db, 'SELECT id FROM act_provider_links WHERE source_system = ? AND source_code = ?', sourceSystem, srcCode);
+        if (!taken) {
+          // تحديث الكود تحسين مش أساسي: لو صف تاني في نفس النظام شايل الكود، بنكمّل من غيره
+          try {
+            q.run(db, 'UPDATE act_provider_links SET source_code = ? WHERE provider_id = ? AND source_system = ? AND lower(source_name) = lower(?)',
+              srcCode, link.id, sourceSystem, srcName);
+          } catch (e) {
+            if (!/UNIQUE/i.test(String(e.message || ''))) throw e;
+          }
+        }
+      }
       return { id: Number(link.id), class: link.class, matchedBy: 'source_name', created: false };
     }
   }
@@ -75,8 +102,7 @@ export function resolveProvider(db, { sourceSystem, code = null, name = null, de
   if (key) {
     const existing = q.get(db, 'SELECT id, class FROM act_providers WHERE canonical_key = ?', key);
     if (existing) {
-      q.run(db, 'INSERT INTO act_provider_links (provider_id, source_system, source_code, source_name) VALUES (?,?,?,?)',
-        existing.id, sourceSystem, srcCode, srcName);
+      linkProvider(db, existing.id, sourceSystem, srcCode, srcName);
       return { id: Number(existing.id), class: existing.class, matchedBy: 'canonical_name', created: false };
     }
   }
@@ -84,8 +110,7 @@ export function resolveProvider(db, { sourceSystem, code = null, name = null, de
   const display = srcName || srcCode;
   const r = q.run(db, `INSERT INTO act_providers (code, name, type, sector, class, canonical_key, settlement_days)
     VALUES (?,?,?,?,?,?,?)`, srcCode, display, providerTypeFromName(display), 'external', defaultClass, key || null, 60);
-  q.run(db, 'INSERT INTO act_provider_links (provider_id, source_system, source_code, source_name) VALUES (?,?,?,?)',
-    r.lastId, sourceSystem, srcCode, srcName);
+  linkProvider(db, r.lastId, sourceSystem, srcCode, srcName);
   return { id: Number(r.lastId), class: defaultClass, matchedBy: 'new', created: true };
 }
 

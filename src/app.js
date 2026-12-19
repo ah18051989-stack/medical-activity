@@ -48,9 +48,10 @@ export function createApp(db) {
   app.locals.config = config;
   app.locals.roles = ROLES;
 
+  // فحص الصحة لازم يرد فورًا: التطبيق متزامن، فأي استعلام هنا ممكن يتأخر
+  // ورا صفحة تقيلة ويخلي Render يفصل النسخة (ده اللي حصل بعد تحميل 1.15 مليون صف).
   app.get('/healthz', (req, res) => {
-    const row = q.get(db, 'SELECT COUNT(*) AS c FROM act_claims');
-    res.json({ ok: true, version: config.version, driver: db.driver, claims: Number(row.c) });
+    res.json({ ok: true, version: config.version, driver: db.driver });
   });
 
   // ===== الدخول =====

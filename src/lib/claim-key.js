@@ -11,8 +11,8 @@ export function fingerprint(parts) {
 }
 
 // مولّد مفاتيح لمطالبات استيراد واحد: بيعالج الصفوف المتطابقة حرفيًا (بتاخد رقم تكرار)
-export function claimKeyFactory(prefix = 'MR') {
-  const seen = new Map();
+export function claimKeyFactory(prefix = 'MR', state = new Map()) {
+  const seen = state;
   return (parts) => {
     const fp = fingerprint(parts);
     const n = (seen.get(fp) || 0) + 1;

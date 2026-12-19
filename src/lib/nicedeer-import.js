@@ -123,7 +123,7 @@ export function validateRows(sheet, map) {
   return { issues, okRows: ok, totalRows: sheet.rows.length };
 }
 
-export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename = '', sourceSystem = 'nicedeer' } = {}) {
+export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename = '', sourceSystem = 'nicedeer', keyState = new Map() } = {}) {
   const contract = q.get(db, 'SELECT id, period_start, period_end FROM act_contracts WHERE code = ?', contractCode);
   if (!contract) throw new Error(`العقد ${contractCode} مش موجود — اعمل العقود الأول`);
 
@@ -131,7 +131,7 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
     VALUES (?,?,?,?,0,0,'running','')`, sourceSystem, 'claims', filename, sheet.rows.length);
   const importId = importRow.lastId;
 
-  const makeKey = claimKeyFactory('ND');
+  const makeKey = claimKeyFactory('ND', keyState);
   const refs = makeRefCache(db, q);
   const stats = { rows: 0, inserted: 0, skipped: 0, duplicates: 0, members: 0, providers: 0, services: 0, rejected: 0, exceptions: 0, movedRows: 0, movedAmount: 0, pendingRows: 0, pendingAmount: 0 };
   const memberCache = new Map();
@@ -215,8 +215,6 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
     let ins = money(get('ins_amount'));
     const formId = clean(get('form_id'));
     if (!card || !date || (due <= 0 && claimed <= 0)) { stats.skipped += 1; continue; }
-    // منع التكرار: FORM_ID بقى جزء من كود المطالبة نفسه (ND-<FORM_ID>)
-    if (formId && q.get(db, 'SELECT id FROM act_claims WHERE claim_no = ?', `ND-${formId}`)) { stats.duplicates += 1; continue; }
 
     const member = getMember(card, clean(get('member_name')), row);
     const provider = getProvider(row);
@@ -246,10 +244,16 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
       due = 0;
     }
 
-    const claimNo = formId ? `ND-${formId}` : makeKey([
-      card, date, clean(get('act_name')) || clean(get('service_type')), due, patientShare, discount,
-      clean(get('claim_type')), clean(get('quantity')), extId || name,
+    // مفتاح السطر: الفورم لوحده مش كفاية — الفورم الواحد فيه أكتر من سطر خدمة
+    // (مثال حقيقي: فورم واحد فيه أشعة رنين ١٠٥٠ وأشعة عادية ١٧١.٥). لو اتاخد الفورم بس،
+    // السطور التانية بتتحسب «متكررة» وتضيع، فالمفتاح بيشمل الخدمة والمبالغ والكمية ومقدم الخدمة.
+    const claimNo = makeKey([
+      formId, card, date, clean(get('act_name')) || clean(get('service_type')), clean(get('service_name')),
+      due, patientShare, discount, claimed, clean(get('claim_type')), clean(get('quantity')),
+      clean(get('provider_code')) || clean(get('provider_name')),
     ]);
+    // منع التكرار: نفس المفتاح المولّد موجود بالفعل (إعادة رفع نفس الملف أو دفعة متداخلة)
+    if (q.get(db, 'SELECT id FROM act_claims WHERE claim_no = ?', claimNo)) { stats.duplicates += 1; continue; }
     const providerKey = provider.pending ? 'pending' : (provider.id || 'pending');
     const providerId = provider.id || null;
     q.run(db, `INSERT INTO act_claims
