@@ -9,11 +9,13 @@ export function monthRange(f) {
   return { fromYear: Number(from.slice(0, 4)), fromMonth: Number(from.slice(5, 7)), toYear: Number(to.slice(0, 4)), toMonth: Number(to.slice(5, 7)) };
 }
 
-function whereClause(f, alias = 'c') {
+function whereClause(f, alias = 'c', { includeGov = false } = {}) {
   const { fromYear, fromMonth, toYear, toMonth } = monthRange(f);
   const parts = [`((${alias}.period_year * 100 + ${alias}.period_month) BETWEEN ? AND ?)`];
   const params = [fromYear * 100 + fromMonth, toYear * 100 + toMonth];
   if (f.contractId) { parts.push(`${alias}.contract_id = ?`); params.push(Number(f.contractId)); }
+  // صفوف التأمين الصحي الحكومي مش جزء من استهلاك المجموعة — بتتحسب في وعاء لوحده
+  if (!includeGov) parts.push(`${alias}.bucket <> 'gov_savings'`);
   return { sql: parts.join(' AND '), params };
 }
 
@@ -67,8 +69,11 @@ export function overview(db, q, f) {
 
   const monthlyFull = fullMonths(monthly, f);
 
-  const bySector = q.all(db, `SELECT c.sector, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims
-    FROM act_claims c WHERE ${w.sql} GROUP BY c.sector`, ...w.params);
+  const bySector = q.all(db, `SELECT c.bucket, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims
+    FROM act_claims c WHERE ${whereClause(f, 'c', { includeGov: true }).sql} GROUP BY c.bucket`, ...whereClause(f, 'c', { includeGov: true }).params);
+
+  const govRow = bySector.find((r) => r.bucket === 'gov_savings') || { amount: 0, claims: 0 };
+  const byBucket = bySector.filter((r) => r.bucket !== 'gov_savings');
 
   const byCare = q.all(db, `SELECT c.care_type, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims
     FROM act_claims c WHERE ${w.sql} GROUP BY c.care_type`, ...w.params);
@@ -106,12 +111,14 @@ export function overview(db, q, f) {
       rejectionRate: claimsCount ? n(totals.rejected) / claimsCount : 0,
       exceptions: n(exc.c),
       exceptionsAmount: n(exc.amt),
+      govSavings: n(govRow.amount),
+      govSavingsClaims: n(govRow.claims),
       budget: budgetForPeriod,
       utilization: budgetForPeriod ? n(totals.billed) / budgetForPeriod : 0,
       costPerMember: n(membersTotal.c) ? n(totals.billed) / n(membersTotal.c) : 0,
       avgInvoice: claimsCount ? n(totals.billed) / claimsCount : 0,
     },
-    monthly, monthlyFull, bySector, byCare, topEmployees, topDrugs, exceptionsByReason, budgetByCategory, spendByCategory,
+    monthly, monthlyFull, bySector, byBucket, byCare, topEmployees, topDrugs, exceptionsByReason, budgetByCategory, spendByCategory,
     monthsInFilter,
   };
 }
@@ -181,17 +188,18 @@ export function asOf(f) {
 
 // ===== ٣) داخل/خارج القطاع + مزمن/حاد =====
 export function sectorAnalysis(db, q, f) {
-  const w = whereClause(f);
-  const matrix = q.all(db, `SELECT c.sector, c.care_type, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims
-    FROM act_claims c WHERE ${w.sql} GROUP BY c.sector, c.care_type`, ...w.params);
-  const monthly = q.all(db, `SELECT c.period_month AS month, c.sector, SUM(c.billed_piasters) AS amount
-    FROM act_claims c WHERE ${w.sql} GROUP BY c.period_month, c.sector ORDER BY c.period_month`, ...w.params);
-  const byCategory = q.all(db, `SELECT s.category, c.sector, SUM(c.billed_piasters) AS amount
-    FROM act_claims c JOIN act_services s ON s.id = c.service_id WHERE ${w.sql} GROUP BY s.category, c.sector`, ...w.params);
-  const providers = q.all(db, `SELECT p.id, p.name, p.sector, p.type, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims,
+  const wAll = whereClause(f, 'c', { includeGov: true });
+  const matrix = q.all(db, `SELECT c.bucket, c.care_type, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims
+    FROM act_claims c WHERE ${wAll.sql} GROUP BY c.bucket, c.care_type`, ...wAll.params);
+  const monthly = q.all(db, `SELECT c.period_month AS month, c.bucket, SUM(c.billed_piasters) AS amount
+    FROM act_claims c WHERE ${wAll.sql} GROUP BY c.period_month, c.bucket ORDER BY c.period_month`, ...wAll.params);
+  const byCategory = q.all(db, `SELECT s.category, c.bucket, SUM(c.billed_piasters) AS amount
+    FROM act_claims c JOIN act_services s ON s.id = c.service_id WHERE ${wAll.sql} GROUP BY s.category, c.bucket`, ...wAll.params);
+  const providers = q.all(db, `SELECT p.id, p.name, p.class, p.type, p.is_client, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims,
       AVG(c.billed_piasters) AS avg_invoice
-    FROM act_claims c JOIN act_providers p ON p.id = c.provider_id WHERE ${w.sql}
-    GROUP BY p.id, p.name, p.sector, p.type ORDER BY amount DESC LIMIT 15`, ...w.params);
+    FROM act_claims c JOIN act_providers p ON p.id = c.provider_id
+    WHERE ${wAll.sql}
+    GROUP BY p.id, p.name, p.class, p.type, p.is_client ORDER BY amount DESC LIMIT 20`, ...wAll.params);
   return { matrix, monthly, byCategory, providers };
 }
 
@@ -336,14 +344,14 @@ export function departments(db, q, f) {
 // ===== ٩) مقدم الخدمة =====
 export function providerPerformance(db, q, f) {
   const w = whereClause(f);
-  const rows = q.all(db, `SELECT p.id, p.name, p.type, p.region, p.sector,
+  const rows = q.all(db, `SELECT p.id, p.name, p.type, p.region, p.sector, p.class, p.is_client,
       COUNT(*) AS claims, SUM(c.billed_piasters) AS amount, AVG(c.billed_piasters) AS avg_invoice,
       SUM(CASE WHEN c.status = 'rejected' THEN 1 ELSE 0 END) AS rejected,
       SUM(c.deduction_piasters) AS deductions,
       AVG(julianday(c.settled_at) - julianday(c.financial_reviewed_at)) AS avg_settle_days,
       SUM(CASE WHEN c.exception_reason IS NOT NULL THEN 1 ELSE 0 END) AS exceptions
     FROM act_claims c JOIN act_providers p ON p.id = c.provider_id
-    WHERE ${w.sql} GROUP BY p.id, p.name, p.type, p.region, p.sector ORDER BY amount DESC`, ...w.params);
+    WHERE ${w.sql} GROUP BY p.id, p.name, p.type, p.region, p.sector, p.class, p.is_client ORDER BY amount DESC`, ...w.params);
   for (const r of rows) {
     r.rejectionRate = r.claims ? n(r.rejected) / n(r.claims) : 0;
     r.deductionRate = n(r.amount) ? n(r.deductions) / n(r.amount) : 0;

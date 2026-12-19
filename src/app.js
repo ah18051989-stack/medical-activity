@@ -98,7 +98,20 @@ export function createApp(db) {
   app.get('/employees', (req, res) => res.render('employees', { title: 'أعلى الموظفين استهلاكًا', data: A.topEmployees(db, q, res.locals.f) }));
   app.get('/drugs', (req, res) => res.render('drugs', { title: 'استهلاك الأدوية', data: A.drugs(db, q, res.locals.f) }));
   app.get('/departments', (req, res) => res.render('departments', { title: 'أداء الإدارات', data: A.departments(db, q, res.locals.f) }));
-  app.get('/providers', (req, res) => res.render('providers', { title: 'أداء مقدمي الخدمة', data: A.providerPerformance(db, q, res.locals.f) }));
+  app.get('/providers', (req, res) => res.render('providers', { title: 'أداء مقدمي الخدمة', data: A.providerPerformance(db, q, res.locals.f), notice: req.query.ok ? 'تم تحديث التصنيف وكل التقارير اتحدّثت' : null }));
+
+  // تغيير تصنيف مقدم خدمة: مصدر الحقيقة الوحيد، وبيتحرك على كل الصفوف المرتبطة
+  app.post('/providers/class', (req, res) => {
+    if (!['admin', 'manager'].includes(res.locals.user.role)) return res.status(403).send('مش مسموح');
+    const id = Number(req.body.id);
+    const cls = String(req.body.class || '');
+    if (!['medical_sector', 'factory_clinic', 'network', 'gov_insurance'].includes(cls)) return res.redirect('/providers');
+    const bucket = cls === 'gov_insurance' ? 'gov_savings' : cls;
+    const sector = ['medical_sector', 'factory_clinic'].includes(cls) ? 'internal' : 'external';
+    q.run(db, 'UPDATE act_providers SET class = ?, sector = ? WHERE id = ?', cls, sector, id);
+    q.run(db, 'UPDATE act_claims SET bucket = ?, sector = ? WHERE provider_id = ?', bucket, sector, id);
+    res.redirect('/providers?ok=1');
+  });
   app.get('/sources', (req, res) => res.render('sources', { title: 'مصادر الأرقام', data: A.sources(db, q) }));
 
   // ===== المستخدمون (للمسؤول بس) =====

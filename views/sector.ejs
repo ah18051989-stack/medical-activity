@@ -1,61 +1,70 @@
 <%- include('partials/header') %>
-<% const internal = data.matrix.filter((m) => m.sector === 'internal').reduce((s, m) => s + Number(m.amount), 0);
-   const external = data.matrix.filter((m) => m.sector === 'external').reduce((s, m) => s + Number(m.amount), 0);
-   const chronic = data.matrix.filter((m) => m.care_type === 'chronic').reduce((s, m) => s + Number(m.amount), 0);
-   const acute = data.matrix.filter((m) => m.care_type === 'acute').reduce((s, m) => s + Number(m.amount), 0); %>
+<% const sum = (b) => data.matrix.filter((m) => m.bucket === b).reduce((s, m) => s + Number(m.amount), 0);
+   const network = sum('network'); const sector = sum('medical_sector'); const factory = sum('factory_clinic'); const gov = sum('gov_savings');
+   const total = network + sector + factory; %>
 
 <section class="kpis">
-  <div class="kpi"><span class="kpi-label">داخل القطاع الطبي</span><b class="kpi-value"><%= fmt.egpShort(internal) %></b><span class="kpi-src"><%= fmt.pct(internal / (internal + external || 1)) %> من الإجمالي</span></div>
-  <div class="kpi"><span class="kpi-label">خارج القطاع (الشبكة)</span><b class="kpi-value"><%= fmt.egpShort(external) %></b><span class="kpi-src"><%= fmt.pct(external / (internal + external || 1)) %> من الإجمالي</span></div>
-  <div class="kpi"><span class="kpi-label">مزمن</span><b class="kpi-value"><%= fmt.egpShort(chronic) %></b><span class="kpi-src"><%= fmt.pct(chronic / (chronic + acute || 1)) %> من الإجمالي</span></div>
-  <div class="kpi"><span class="kpi-label">حاد</span><b class="kpi-value"><%= fmt.egpShort(acute) %></b><span class="kpi-src"><%= fmt.pct(acute / (chronic + acute || 1)) %> من الإجمالي</span></div>
+  <div class="kpi"><span class="kpi-label">القطاع الطبي (المستشفيات)</span><b class="kpi-value"><%= fmt.egpShort(sector) %></b><span class="kpi-src"><%= fmt.pct(sector / (total || 1)) %> من الاستهلاك</span></div>
+  <div class="kpi"><span class="kpi-label">خارج الشبكة</span><b class="kpi-value"><%= fmt.egpShort(network) %></b><span class="kpi-src"><%= fmt.pct(network / (total || 1)) %> من الاستهلاك</span></div>
+  <div class="kpi"><span class="kpi-label">عيادات المصانع</span><b class="kpi-value"><%= fmt.egpShort(factory) %></b><span class="kpi-src"><%= fmt.pct(factory / (total || 1)) %> من الاستهلاك · جوه النشاط</span></div>
+  <div class="kpi good"><span class="kpi-label">وفورات التأمين الصحي</span><b class="kpi-value"><%= fmt.egpShort(gov) %></b><span class="kpi-src">وعاء لوحده · مش محسوب في الاستهلاك</span></div>
 </section>
+
+<div class="notice light">
+  التقسيم بيتم <b>في المنصة مش في الملف</b>: كل مقدم خدمة له تصنيف واحد في جدول تصنيف مقدمي الخدمة (قطاع طبي / عيادة مصنع / خارج الشبكة / تأمين صحي حكومي)، وكل صف بيتوزّع على حسب تصنيفه. تغيير التصنيف من شاشة «مقدمو الخدمة» بيمشي على كل التقارير بعد الـbackfill.
+</div>
 
 <section class="grid2">
   <div class="card">
-    <div class="card-head"><h2>التوزيع: قطاع × نوع الرعاية</h2><span class="src">act_claims.sector × care_type</span></div>
+    <div class="card-head"><h2>التوزيع: الوعاء × نوع الرعاية</h2><span class="src">act_claims.bucket × care_type</span></div>
     <table class="table">
-      <thead><tr><th>القطاع</th><th>مزمن</th><th>حاد</th><th>الإجمالي</th></tr></thead>
+      <thead><tr><th>الوعاء</th><th>مزمن</th><th>حاد</th><th>الإجمالي</th></tr></thead>
       <tbody>
-        <% ['internal', 'external'].forEach((sec) => {
-             const ch = Number((data.matrix.find((m) => m.sector === sec && m.care_type === 'chronic') || {}).amount || 0);
-             const ac = Number((data.matrix.find((m) => m.sector === sec && m.care_type === 'acute') || {}).amount || 0); %>
-          <tr><td><b><%= fmt.SECTOR_AR[sec] %></b></td><td><%= fmt.egpShort(ch) %></td><td><%= fmt.egpShort(ac) %></td><td><b><%= fmt.egpShort(ch + ac) %></b></td></tr>
+        <% ['medical_sector', 'network', 'factory_clinic', 'gov_savings'].forEach((b) => {
+             const ch = Number((data.matrix.find((m) => m.bucket === b && m.care_type === 'chronic') || {}).amount || 0);
+             const ac = Number((data.matrix.find((m) => m.bucket === b && m.care_type === 'acute') || {}).amount || 0); %>
+          <tr>
+            <td><b><%= fmt.BUCKET_AR[b] %></b></td>
+            <td><%= fmt.egpShort(ch) %></td>
+            <td><%= fmt.egpShort(ac) %></td>
+            <td><b><%= fmt.egpShort(ch + ac) %></b></td>
+          </tr>
         <% }) %>
       </tbody>
     </table>
     <div class="card-head"><h2>حسب بند الخدمة</h2><span class="src">act_services.category</span></div>
     <table class="table">
-      <thead><tr><th>البند</th><th>داخل</th><th>خارج</th></tr></thead>
+      <thead><tr><th>البند</th><th>القطاع</th><th>الشبكة</th><th>عيادات المصانع</th></tr></thead>
       <tbody>
         <% [...new Set(data.byCategory.map((b) => b.category))].forEach((cat) => {
-             const ins = Number((data.byCategory.find((b) => b.category === cat && b.sector === 'internal') || {}).amount || 0);
-             const outs = Number((data.byCategory.find((b) => b.category === cat && b.sector === 'external') || {}).amount || 0); %>
-          <tr><td><%= fmt.CATEGORY_AR[cat] || cat %></td><td><%= fmt.egpShort(ins) %></td><td><%= fmt.egpShort(outs) %></td></tr>
+             const g = (b) => Number((data.byCategory.find((x) => x.category === cat && x.bucket === b) || {}).amount || 0); %>
+          <tr><td><%= fmt.CATEGORY_AR[cat] || cat %></td><td><%= fmt.egpShort(g('medical_sector')) %></td><td><%= fmt.egpShort(g('network')) %></td><td><%= fmt.egpShort(g('factory_clinic')) %></td></tr>
         <% }) %>
       </tbody>
     </table>
   </div>
   <div class="card">
-    <div class="card-head"><h2>الاتجاه الشهري</h2><span class="src">act_claims.period_month</span></div>
-    <%- charts.line(data.monthly.filter((m) => m.sector === 'external').map((m) => ({ label: fmt.monthName(m.month).slice(0, 4), value: m.amount })), { color: '#0e7490' }) %>
-    <p class="caption">خارج القطاع شهريًا.</p>
-    <%- charts.line(data.monthly.filter((m) => m.sector === 'internal').map((m) => ({ label: fmt.monthName(m.month).slice(0, 4), value: m.amount })), { color: '#f59e0b' }) %>
-    <p class="caption">داخل القطاع شهريًا.</p>
+    <div class="card-head"><h2>الاتجاه الشهري لكل وعاء</h2><span class="src">act_claims.period_month</span></div>
+    <%- charts.line(data.monthly.filter((m) => m.bucket === 'network').map((m) => ({ label: fmt.monthName(m.month).slice(0, 4), value: m.amount })), { color: '#0e7490' }) %>
+    <p class="caption">خارج الشبكة.</p>
+    <%- charts.line(data.monthly.filter((m) => m.bucket === 'medical_sector').map((m) => ({ label: fmt.monthName(m.month).slice(0, 4), value: m.amount })), { color: '#f59e0b' }) %>
+    <p class="caption">القطاع الطبي (المستشفيات).</p>
+    <%- charts.line(data.monthly.filter((m) => m.bucket === 'factory_clinic').map((m) => ({ label: fmt.monthName(m.month).slice(0, 4), value: m.amount })), { color: '#7c3aed' }) %>
+    <p class="caption">عيادات المصانع — حسابها مختلف وهيتحدد من شرحه.</p>
   </div>
 </section>
 
 <section class="card">
-  <div class="card-head"><h2>أعلى ١٥ مقدم خدمة</h2><span class="src">act_claims × act_providers</span></div>
+  <div class="card-head"><h2>أعلى ٢٠ مقدم خدمة بالتصنيف</h2><span class="src">act_claims × act_providers.class</span></div>
   <table class="table">
-    <thead><tr><th>مقدم الخدمة</th><th>النوع</th><th>القطاع</th><th>المنطقة</th><th>مطالبات</th><th>القيمة</th><th>متوسط الفاتورة</th></tr></thead>
+    <thead><tr><th>مقدم الخدمة</th><th>التصنيف</th><th>النوع</th><th>عميل مؤمّن عليه</th><th>مطالبات</th><th>القيمة</th><th>متوسط الفاتورة</th></tr></thead>
     <tbody>
       <% data.providers.forEach((p) => { %>
         <tr>
           <td><b><%= p.name %></b></td>
-          <td><%= ({ hospital: 'مستشفى', clinic: 'عيادة', lab: 'معمل', pharmacy: 'صيدلية', scan: 'أشعة', doctor: 'طبيب' })[p.type] || p.type %></td>
-          <td><span class="pill <%= p.sector %>"><%= fmt.SECTOR_AR[p.sector] %></span></td>
-          <td><%= p.region %></td>
+          <td><span class="pill <%= p.class %>"><%= fmt.CLASS_AR[p.class] || p.class %></span></td>
+          <td><%= ({ hospital: 'مستشفى', clinic: 'عيادة', lab: 'معمل', pharmacy: 'صيدلية', scan: 'أشعة', gov: 'تأمين حكومي' })[p.type] || p.type %></td>
+          <td><%= Number(p.is_client) ? 'أيوه' : '—' %></td>
           <td><%= fmt.num(p.claims) %></td>
           <td><b><%= fmt.egpShort(p.amount) %></b></td>
           <td><%= fmt.egp(p.avg_invoice) %></td>

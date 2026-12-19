@@ -41,11 +41,18 @@ const CONTRACTS = [
 ];
 
 const INTERNAL_PROVIDERS = [
-  { name: 'مستشفى العربي التخصصي', region: 'القاهرة', type: 'hospital', contract: 'CAIRO' },
-  { name: 'مستشفى العربي — الصعيد', region: 'الصعيد', type: 'hospital', contract: 'SAID' },
-  { name: 'عيادة مصنع القاهرة', region: 'القاهرة', type: 'clinic', contract: 'CAIRO' },
-  { name: 'عيادة مصنع طنطا', region: 'الدلتا', type: 'clinic', contract: 'DELTA' },
-  { name: 'عيادة مصنع أسيوط', region: 'الصعيد', type: 'clinic', contract: 'SAID' },
+  { name: 'مستشفى العربي التخصصي', region: 'القاهرة', type: 'hospital', contract: 'CAIRO', class: 'medical_sector', isClient: 1, clientEntity: 'مستشفى العربي' },
+  { name: 'مستشفى العربي — الصعيد', region: 'الصعيد', type: 'hospital', contract: 'SAID', class: 'medical_sector', isClient: 1, clientEntity: 'مؤسسة العربي' },
+  { name: 'عيادة مصنع القاهرة', region: 'القاهرة', type: 'clinic', contract: 'CAIRO', class: 'factory_clinic' },
+  { name: 'عيادة مصنع طنطا', region: 'الدلتا', type: 'clinic', contract: 'DELTA', class: 'factory_clinic' },
+  { name: 'عيادة مصنع أسيوط', region: 'الصعيد', type: 'clinic', contract: 'SAID', class: 'factory_clinic' },
+];
+
+// التأمين الصحي الحكومي بيظهر كمقدم خدمة، وصفوفه بتتشال من استهلاك المجموعة وتتحسب في وعاء «وفورات التأمين الصحي»
+const GOV_PROVIDERS = [
+  ['الهيئة العامة للتأمين الصحي — القاهرة', 'gov', 'القاهرة'],
+  ['الهيئة العامة للتأمين الصحي — الدلتا', 'gov', 'الدلتا'],
+  ['الهيئة العامة للتأمين الصحي — الصعيد', 'gov', 'الصعيد'],
 ];
 
 const EXTERNAL_PROVIDERS = [
@@ -125,14 +132,20 @@ export function seedDemo(db, q) {
   // ===== مقدم الخدمة =====
   const providers = [];
   for (const p of INTERNAL_PROVIDERS) {
-    const r = q.run(db, `INSERT INTO act_providers (code, name, type, region, sector, contract_id, settlement_days)
-      VALUES (?,?,?,?, 'internal', ?, 30)`, 'INT-' + p.name.slice(0, 6), p.name, p.type, p.region, contractIds[p.contract]);
-    providers.push({ id: r.lastId, name: p.name, type: p.type, region: p.region, sector: 'internal', contract: p.contract });
+    const r = q.run(db, `INSERT INTO act_providers (code, name, type, region, sector, class, is_client, client_entity, contract_id, settlement_days)
+      VALUES (?,?,?,?, 'internal', ?, ?, ?, ?, 30)`, 'INT-' + p.name.slice(0, 6), p.name, p.type, p.region, p.class,
+      p.isClient || 0, p.clientEntity || null, contractIds[p.contract]);
+    providers.push({ id: r.lastId, name: p.name, type: p.type, region: p.region, sector: 'internal', class: p.class, contract: p.contract });
   }
+  GOV_PROVIDERS.forEach(([name, type, region], i) => {
+    const r = q.run(db, `INSERT INTO act_providers (code, name, type, region, sector, class, settlement_days)
+      VALUES (?,?,?,?, 'external', 'gov_insurance', 60)`, 'GOV-' + String(i + 1).padStart(3, '0'), name, type, region);
+    providers.push({ id: r.lastId, name, type, region, sector: 'external', class: 'gov_insurance', contract: null });
+  });
   EXTERNAL_PROVIDERS.forEach(([name, type, region], i) => {
-    const r = q.run(db, `INSERT INTO act_providers (code, name, type, region, sector, settlement_days)
-      VALUES (?,?,?,?, 'external', ?)`, 'EXT-' + String(i + 1).padStart(3, '0'), name, type, region, type === 'pharmacy' ? 30 : 60);
-    providers.push({ id: r.lastId, name, type, region, sector: 'external', contract: null });
+    const r = q.run(db, `INSERT INTO act_providers (code, name, type, region, sector, class, settlement_days)
+      VALUES (?,?,?,?, 'external', 'network', ?)`, 'EXT-' + String(i + 1).padStart(3, '0'), name, type, region, type === 'pharmacy' ? 30 : 60);
+    providers.push({ id: r.lastId, name, type, region, sector: 'external', class: 'network', contract: null });
   });
 
   // ===== قاموس الخدمات =====
@@ -184,9 +197,9 @@ export function seedDemo(db, q) {
   const insertClaim = db.prepare(`INSERT INTO act_claims
     (claim_no, source_system, employee_no, member_name, contract_id, provider_id, provider_name_raw, service_id, service_name_raw,
      service_date, period_year, period_month, billed_piasters, approved_piasters, patient_share_piasters, paid_piasters, deduction_piasters,
-     status, sector, care_type, exception_reason, rejection_reason, entered_at, entered_by, medical_reviewed_at, medical_reviewed_by,
+     status, sector, bucket, care_type, exception_reason, rejection_reason, entered_at, entered_by, medical_reviewed_at, medical_reviewed_by,
      financial_reviewed_at, financial_reviewed_by, settled_at, settled_by)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
 
   const claims = [];
   const RANDOM_REASONS = EXCEPTION_REASONS.filter((r) => r.code !== 'over_max_limit');
@@ -236,7 +249,7 @@ export function seedDemo(db, q) {
     const row = [
       `CLM-2026-${String(claimSeq).padStart(5, '0')}`, 'demo', emp.no, emp.name, contractId, provider.id, provider.name, service.id, service.name,
       serviceDate.toISOString().slice(0, 10), 2026, month, billed, approved, patientShare, paid, deduction,
-      st, provider.sector, service.care, exc, isRejected ? 'الخدمة غير مطابقة للتشخيص' : null,
+      st, provider.sector, provider.class === 'gov_insurance' ? 'gov_savings' : (provider.class || 'network'), service.care, exc, isRejected ? 'الخدمة غير مطابقة للتشخيص' : null,
       iso(entered.getUTCFullYear(), entered.getUTCMonth() + 1, entered.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.data_entry),
       iso(medical.getUTCFullYear(), medical.getUTCMonth() + 1, medical.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.medical_review),
       iso(financial.getUTCFullYear(), financial.getUTCMonth() + 1, financial.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.financial_review),

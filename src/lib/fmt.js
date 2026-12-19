@@ -51,3 +51,17 @@ export const STATUS_AR = {
 
 export const SECTOR_AR = { internal: 'داخل القطاع', external: 'خارج القطاع' };
 export const CARE_AR = { chronic: 'مزمن', acute: 'حاد' };
+
+export const BUCKET_AR = {
+  medical_sector: 'القطاع الطبي (المستشفيات)',
+  factory_clinic: 'عيادات المصانع',
+  network: 'خارج الشبكة',
+  gov_savings: 'وفورات التأمين الصحي',
+};
+
+export const CLASS_AR = {
+  medical_sector: 'القطاع الطبي',
+  factory_clinic: 'عيادة مصنع',
+  network: 'خارج الشبكة',
+  gov_insurance: 'تأمين صحي حكومي',
+};

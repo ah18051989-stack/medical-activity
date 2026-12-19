@@ -12,6 +12,12 @@ migrate(db);
 const out = tx(db, () => {
   const report = {};
 
+  // (١أ) تصنيف مقدم الخدمة هو مصدر الحقيقة — بنعيد توزيع كل الصفوف على الأوعية منه
+  q.run(db, `UPDATE act_claims SET
+      bucket = (SELECT CASE p.class WHEN 'gov_insurance' THEN 'gov_savings' ELSE p.class END FROM act_providers p WHERE p.id = act_claims.provider_id),
+      sector = (SELECT CASE WHEN p.class IN ('medical_sector','factory_clinic') THEN 'internal' ELSE 'external' END FROM act_providers p WHERE p.id = act_claims.provider_id)
+    WHERE provider_id IS NOT NULL`);
+
   // (١) استثناءات تجاوز الحد: بنمسح القديم ونعيد بناءه من الواقع الحالي
   const before = Number(q.get(db, "SELECT COUNT(*) AS c FROM act_exceptions WHERE reason_code = 'over_max_limit'").c);
   q.run(db, "DELETE FROM act_exceptions WHERE reason_code = 'over_max_limit'");
@@ -39,6 +45,8 @@ const out = tx(db, () => {
 
   // (٣) تقرير الاتساق
   const total = Number(q.get(db, 'SELECT SUM(billed_piasters) AS s FROM act_claims').s || 0);
+  const bucketSum = Number(q.get(db, "SELECT SUM(billed_piasters) AS s FROM act_claims WHERE bucket <> 'gov_savings'").s || 0)
+    + Number(q.get(db, "SELECT SUM(billed_piasters) AS s FROM act_claims WHERE bucket = 'gov_savings'").s || 0);
   const bySector = Number(q.get(db, 'SELECT SUM(billed_piasters) AS s FROM act_claims WHERE sector = \'internal\'').s || 0)
     + Number(q.get(db, 'SELECT SUM(billed_piasters) AS s FROM act_claims WHERE sector = \'external\'').s || 0);
   const claimsWithExc = Number(q.get(db, 'SELECT COUNT(*) AS c FROM act_claims WHERE exception_reason IS NOT NULL').c);
@@ -56,6 +64,7 @@ const out = tx(db, () => {
   const claimsNoProvider = Number(q.get(db, 'SELECT COUNT(*) AS c FROM act_claims WHERE provider_id IS NULL').c);
 
   report.consistency = {
+    claimsTotalEqualsBucketSplit: total === bucketSum,
     claimsTotalEqualsSectorSplit: total === bySector,
     claimExceptionsMatchExceptionRows: claimsWithExc === excRows,
     overLimitMatchesLimitsScreen: Math.abs(limitsOver - excOver) <= 2,
@@ -68,7 +77,8 @@ const out = tx(db, () => {
 });
 
 console.log(JSON.stringify(out, null, 2));
-const bad = out.consistency.claimsTotalEqualsSectorSplit === false
+const bad = out.consistency.claimsTotalEqualsBucketSplit === false
+  || out.consistency.claimsTotalEqualsSectorSplit === false
   || out.consistency.claimExceptionsMatchExceptionRows === false
   || out.consistency.overLimitMatchesLimitsScreen === false
   || out.consistency.contractsWithoutBudget > 0

@@ -26,6 +26,12 @@ CREATE TABLE IF NOT EXISTS act_providers (
   type            TEXT NOT NULL DEFAULT 'hospital',
   region          TEXT,
   sector          TEXT NOT NULL DEFAULT 'external' CHECK (sector IN ('internal','external')),
+  -- تصنيف مقدم الخدمة: هو مصدر الحقيقة الوحيد لتقسيم الاستهلاك
+  class           TEXT NOT NULL DEFAULT 'network'
+                  CHECK (class IN ('medical_sector','factory_clinic','network','gov_insurance')),
+  -- مقدم الخدمة ممكن يكون عميل مؤمّن عليه في نفس الوقت (مستشفى العربي، مؤسسة العربي)
+  is_client       INTEGER NOT NULL DEFAULT 0,
+  client_entity   TEXT,
   contract_id     INTEGER REFERENCES act_contracts(id),
   settlement_days INTEGER NOT NULL DEFAULT 60,
   active          INTEGER NOT NULL DEFAULT 1

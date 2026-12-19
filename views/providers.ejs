@@ -1,4 +1,5 @@
 <%- include('partials/header') %>
+<% if (typeof notice !== 'undefined' && notice) { %><div class="notice light"><%= notice %></div><% } %>
 <% const total = data.rows.reduce((s, r) => s + Number(r.amount), 0);
    const internal = data.rows.filter((r) => r.sector === 'internal').reduce((s, r) => s + Number(r.amount), 0); %>
 
@@ -12,11 +13,21 @@
 <section class="card">
   <div class="card-head"><h2>أداء مقدمي الخدمة</h2><span class="src">act_claims × act_providers</span></div>
   <table class="table dense">
-    <thead><tr><th>مقدم الخدمة</th><th>النوع</th><th>القطاع</th><th>المنطقة</th><th>مطالبات</th><th>القيمة</th><th>متوسط الفاتورة</th><th>نسبة الرفض</th><th>نسبة الخصم</th><th>متوسط السداد</th><th>استثناءات</th></tr></thead>
+    <thead><tr><th>مقدم الخدمة</th><th>التصنيف</th><th>النوع</th><th>القطاع</th><th>المنطقة</th><th>مطالبات</th><th>القيمة</th><th>متوسط الفاتورة</th><th>نسبة الرفض</th><th>نسبة الخصم</th><th>متوسط السداد</th><th>استثناءات</th></tr></thead>
     <tbody>
       <% data.rows.forEach((r) => { %>
         <tr>
-          <td><b><%= r.name %></b></td>
+          <td><b><%= r.name %></b><%= Number(r.is_client) ? ' <span class="pill approved">عميل</span>' : '' %></td>
+          <td>
+            <form method="post" action="/providers/class" class="inline">
+              <input type="hidden" name="id" value="<%= r.id %>">
+              <select name="class" onchange="this.form.submit()">
+                <% ['medical_sector', 'factory_clinic', 'network', 'gov_insurance'].forEach((c) => { %>
+                  <option value="<%= c %>" <%= r.class === c ? 'selected' : '' %>><%= fmt.CLASS_AR[c] %></option>
+                <% }) %>
+              </select>
+            </form>
+          </td>
           <td><%= ({ hospital: 'مستشفى', clinic: 'عيادة', lab: 'معمل', pharmacy: 'صيدلية', scan: 'أشعة', doctor: 'طبيب' })[r.type] || r.type %></td>
           <td><span class="pill <%= r.sector %>"><%= fmt.SECTOR_AR[r.sector] %></span></td>
           <td><%= r.region %></td>
