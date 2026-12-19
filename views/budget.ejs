@@ -73,7 +73,7 @@
       <span class="src">ميزانية العقد السنوية: <%= fmt.egpShort(r.budgetYear) %> ج.م · المقارنة على <%= r.monthsLabel %></span>
     </div>
     <p class="caption" style="margin:6px 0 2px">
-      المقارنة على الشهور اللي عندنا بيانات فيها: <b><%= r.monthsLabel %></b><% if (r.dataFrom) { %> (البيانات من <%= fmt.dateAr(r.dataFrom + '-01') %> إلى <%= fmt.dateAr(r.dataTo + '-01') %>)<% } %>
+      المقارنة على الشهور اللي عندنا بيانات فيها: <b><%= r.monthsLabel %></b><% if (r.dataFrom) { %> (البيانات من <%= fmt.monthAr(r.dataFrom) %> إلى <%= fmt.monthAr(r.dataTo) %>)<% } %>
       — مش السنة كلها، عشان عقد بياناته بتبدأ متأخر ما تطلعش نسبته أقل من حقيقتها.
     </p>
     <div class="contract-bar">

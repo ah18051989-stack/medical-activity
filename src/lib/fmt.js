@@ -37,6 +37,12 @@ export function dateAr(iso) {
   return `${Number(day)} ${months[Number(m) - 1]} ${y}`;
 }
 
+export function monthAr(ym) {
+  const [y, m] = String(ym || '').split('-');
+  if (!y || !m) return '';
+  return `${monthName(Number(m))} ${y}`;
+}
+
 export function monthName(m) { return ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'][Number(m)-1] || ''; }
 
 export const CATEGORY_AR = {
