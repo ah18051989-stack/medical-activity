@@ -1,29 +1,55 @@
 <%- include('partials/header') %>
 <% if (notice) { %><div class="notice light"><%= notice %></div><% } %>
 <% if (error) { %><div class="notice"><%= error %></div><% } %>
+<% if (newPassword) { %>
+  <div class="notice">
+    كلمة المرور الجديدة لحساب <b><%= newPasswordFor %></b>:
+    <code style="font-size:16px;letter-spacing:.5px;background:#fff;padding:4px 10px;border-radius:8px;display:inline-block;margin:0 6px"><%= newPassword %></code>
+    — انسخها الآن، مش هتظهر تاني.
+  </div>
+<% } %>
 
 <section class="grid2">
   <div class="card">
-    <div class="card-head"><h2>الحسابات</h2><span class="src">act_users</span></div>
+    <div class="card-head"><h2>الحسابات</h2><span class="src">act_users · <%= data.users.length %> حساب</span></div>
     <table class="table">
-      <thead><tr><th>الاسم</th><th>الإيميل</th><th>الدور</th><th>آخر دخول</th><th>الحالة</th><th></th></tr></thead>
+      <thead><tr><th>الاسم</th><th>الإيميل</th><th>الدور</th><th>آخر دخول</th><th>الحالة</th><th>إجراءات</th></tr></thead>
       <tbody>
-        <% data.users.forEach((u) => { %>
+        <% data.users.forEach((u) => { const me = Number(u.id) === Number(user.id); %>
           <tr>
-            <td><b><%= u.full_name %></b><%= Number(u.id) === Number(user.id) ? ' (أنت)' : '' %></td>
+            <td><b><%= u.full_name %></b><%= me ? ' (أنت)' : '' %></td>
             <td class="mono"><%= u.email %></td>
-            <td><%= roles[u.role] || u.role %></td>
+            <td>
+              <form method="post" action="/users/<%= u.id %>/role" class="inline">
+                <select name="role" <%= me ? 'disabled' : '' %> onchange="this.form.submit()">
+                  <% Object.entries(roles).forEach(([code, label]) => { %>
+                    <option value="<%= code %>" <%= u.role === code ? 'selected' : '' %>><%= label %></option>
+                  <% }) %>
+                </select>
+              </form>
+            </td>
             <td><%= u.last_login_at ? fmt.dateAr(u.last_login_at) : '—' %></td>
             <td><span class="pill <%= Number(u.active) ? 'approved' : 'rejected' %>"><%= Number(u.active) ? 'شغال' : 'مقفول' %></span></td>
             <td>
-              <form method="post" action="/users/<%= u.id %>/active">
-                <button class="btn-mini" type="submit"><%= Number(u.active) ? 'اقفل' : 'افتح' %></button>
+              <form method="post" action="/users/<%= u.id %>/password" class="inline">
+                <input type="password" name="password" minlength="8" placeholder="كلمة مرور جديدة" style="width:130px">
+                <button class="btn-mini" type="submit">تعيين</button>
+              </form>
+              <form method="post" action="/users/<%= u.id %>/password" class="inline">
+                <input type="hidden" name="generate" value="1">
+                <button class="btn-mini" type="submit">كلمة مرور عشوائية</button>
+              </form>
+              <form method="post" action="/users/<%= u.id %>/active" class="inline">
+                <button class="btn-mini" type="submit" <%= me ? 'disabled title="مش ممكن تقفل حسابك"' : '' %>><%= Number(u.active) ? 'اقفل' : 'افتح' %></button>
               </form>
             </td>
           </tr>
         <% }) %>
       </tbody>
     </table>
+    <p class="caption">
+      «اقفل» بيوقف الدخول ويسيب كل تاريخ الحساب زي ما هو — مفيش حذف. تغيير كلمة المرور بيقفل جلسات الحساب المفتوحة.
+    </p>
   </div>
 
   <div class="card">
@@ -34,14 +60,18 @@
       <label>كلمة المرور <input type="password" name="password" minlength="8" required></label>
       <label>الدور
         <select name="role">
-          <option value="manager">مدير النشاط — كل الشاشات ما عدا المستخدمين</option>
+          <option value="viewer" selected>مشاهدة فقط — كل الشاشات والتقارير، ومفيش أي تعديل</option>
           <option value="analyst">محلل — لوحة، ميزانية، حدود، موظفين، أدوية، مقدمون، مصادر</option>
-          <option value="admin">مسؤول النظام — كل حاجة + المستخدمين</option>
+          <option value="manager">مدير النشاط — كل الشاشات ما عدا المستخدمين + تعديل البيانات</option>
+          <option value="admin">مسؤول النظام — كل حاجة + إدارة الحسابات</option>
         </select>
       </label>
       <button type="submit">إنشاء الحساب</button>
     </form>
-    <p class="caption">كلمات المرور بتتخزن مشفّرة بـscrypt، ومفيش طريقة لاستخراجها من المنصة.</p>
+    <p class="caption">
+      الأدوار بتتحقق على السيرفر في كل طلب: «مشاهدة فقط» بياخد رفض 403 على أي تعديل حتى لو بعت الطلب بنفسه.
+      كلمات المرور بتتخزن مشفّرة بـscrypt ومفيش طريقة لاستخراجها من المنصة.
+    </p>
   </div>
 </section>
 

@@ -2,6 +2,7 @@ import express from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import multer from 'multer';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { q, tx } from './db/index.js';
 import { config } from './config.js';
@@ -278,7 +279,14 @@ export function createApp(db) {
   // ===== المستخدمون (للمسؤول بس) =====
   app.get('/users', (req, res) => {
     const users = q.all(db, 'SELECT id, email, full_name, role, active, last_login_at, created_at FROM act_users ORDER BY id');
-    res.render('users', { title: 'المستخدمون والصلاحيات', data: { users }, notice: req.query.ok ? 'تم إنشاء الحساب' : null, error: req.query.error || null });
+    res.render('users', {
+      title: 'المستخدمون والصلاحيات',
+      data: { users },
+      notice: req.query.ok ? 'تم الحفظ' : null,
+      error: req.query.error || null,
+      newPassword: null,
+      newPasswordFor: null,
+    });
   });
 
   app.post('/users', (req, res) => {
@@ -294,6 +302,40 @@ export function createApp(db) {
       return res.redirect('/users?error=' + encodeURIComponent('الإيميل ده مستخدم بالفعل'));
     }
     q.run(db, 'INSERT INTO act_users (email, password_hash, full_name, role) VALUES (?,?,?,?)', email, hashPassword(password), name, role);
+    res.redirect('/users?ok=1');
+  });
+
+  app.post('/users/:id/password', (req, res) => {
+    if (res.locals.user.role !== 'admin') return res.status(403).send('مش مسموح');
+    const id = Number(req.params.id);
+    const target = q.get(db, 'SELECT id, email, full_name FROM act_users WHERE id = ?', id);
+    if (!target) return res.redirect('/users?error=' + encodeURIComponent('الحساب مش موجود'));
+    const generate = String(req.body.generate || '') === '1';
+    let password = String(req.body.password || '');
+    if (generate) password = crypto.randomBytes(9).toString('base64url') + 'aB9!';
+    if (password.length < 8) return res.redirect('/users?error=' + encodeURIComponent('كلمة المرور لازم 8 حروف على الأقل'));
+    q.run(db, 'UPDATE act_users SET password_hash = ? WHERE id = ?', hashPassword(password), id);
+    q.run(db, 'DELETE FROM act_sessions WHERE user_id = ? AND user_id <> ?', id, Number(res.locals.user.id));
+    const users = q.all(db, 'SELECT id, email, full_name, role, active, last_login_at, created_at FROM act_users ORDER BY id');
+    res.render('users', {
+      title: 'المستخدمون والصلاحيات',
+      data: { users },
+      notice: 'اتغيرت كلمة المرور، والجلسات القديمة اتقفلت',
+      error: null,
+      newPassword: generate ? password : null,
+      newPasswordFor: generate ? target.email : null,
+    });
+  });
+
+  app.post('/users/:id/role', (req, res) => {
+    if (res.locals.user.role !== 'admin') return res.status(403).send('مش مسموح');
+    const id = Number(req.params.id);
+    const role = String(req.body.role || '');
+    if (!ROLES[role]) return res.redirect('/users?error=' + encodeURIComponent('دور غير معروف'));
+    if (id === Number(res.locals.user.id) && role !== 'admin') {
+      return res.redirect('/users?error=' + encodeURIComponent('مش ممكن تنزل دورك انت'));
+    }
+    q.run(db, 'UPDATE act_users SET role = ? WHERE id = ?', role, id);
     res.redirect('/users?ok=1');
   });
 
