@@ -1,0 +1,77 @@
+<%- include('partials/header') %>
+<% const KPIS = [
+  { kpi: 'إجمالي الاستهلاك', formula: 'مجموع act_claims.billed_piasters', filter: 'الفترة + العقد', src: 'act_claims' },
+  { kpi: 'الاستهلاك المعتمد', formula: 'مجموع approved_piasters', filter: 'الفترة + العقد', src: 'act_claims' },
+  { kpi: 'المسدد', formula: 'مجموع paid_piasters', filter: 'الفترة + العقد', src: 'act_claims' },
+  { kpi: 'الميزانية المخصصة للفترة', formula: 'act_budgets.allocated_piasters ÷ ١٢ × عدد شهور الفترة', filter: 'العقد', src: 'act_budgets' },
+  { kpi: 'نسبة الاستهلاك من الميزانية', formula: 'الاستهلاك ÷ الميزانية المخصصة', filter: 'الفترة + العقد', src: 'act_claims + act_budgets' },
+  { kpi: 'متوسط تكلفة الفرد', formula: 'الاستهلاك ÷ عدد المشتركين', filter: 'الفترة + العقد', src: 'act_claims + act_members' },
+  { kpi: 'متوسط قيمة الفاتورة', formula: 'الاستهلاك ÷ عدد المطالبات', filter: 'الفترة + العقد', src: 'act_claims' },
+  { kpi: 'نسبة الرفض', formula: 'عدد status = rejected ÷ عدد المطالبات', filter: 'الفترة + العقد', src: 'act_claims' },
+  { kpi: 'داخل / خارج القطاع', formula: 'تجميع billed_piasters على sector', filter: 'الفترة + العقد', src: 'act_claims.sector' },
+  { kpi: 'مزمن / حاد', formula: 'تجميع billed_piasters على care_type', filter: 'الفترة + العقد', src: 'act_claims.care_type (من act_services)' },
+  { kpi: 'الاستثناءات', formula: 'عدد ومجموع amount_piasters على reason_code', filter: 'الفترة + العقد', src: 'act_exceptions' },
+  { kpi: 'استهلاك الموظف مقابل الحد', formula: 'مجموع المطالبات جوه مدة الوثيقة ÷ مجموع act_limits.max_limit_piasters', filter: 'مدة الوثيقة (مش السنة)', src: 'act_claims + act_limits' },
+  { kpi: 'زمن دورة الإدخال', formula: 'متوسط (medical_reviewed_at − entered_at) بالساعات', filter: 'الفترة', src: 'act_claims' },
+  { kpi: 'زمن المراجعة الطبية', formula: 'متوسط (financial_reviewed_at − medical_reviewed_at)', filter: 'الفترة', src: 'act_claims' },
+  { kpi: 'زمن المراجعة المالية والسداد', formula: 'متوسط (settled_at − financial_reviewed_at)', filter: 'الفترة', src: 'act_claims' },
+  { kpi: 'نسبة الخصم عند مقدم الخدمة', formula: 'مجموع deduction_piasters ÷ مجموع billed_piasters', filter: 'الفترة + العقد', src: 'act_claims' },
+]; %>
+
+<section class="card">
+  <div class="card-head"><h2>كل مؤشر: معادلته ومصدره</h2><span class="src">آخر تحديث: <%= fmt.dateAr(meta.as_of) %></span></div>
+  <table class="table dense">
+    <thead><tr><th>المؤشر</th><th>المعادلة</th><th>الفلاتر</th><th>المصدر</th></tr></thead>
+    <tbody>
+      <% KPIS.forEach((k) => { %>
+        <tr><td><b><%= k.kpi %></b></td><td><%= k.formula %></td><td><%= k.filter %></td><td class="mono"><%= k.src %></td></tr>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+
+<section class="grid2">
+  <div class="card">
+    <div class="card-head"><h2>سجل الاستيراد</h2><span class="src">act_imports</span></div>
+    <table class="table dense">
+      <thead><tr><th>المصدر</th><th>النوع</th><th>الملف</th><th>صفوف</th><th>مُدخل</th><th>الحالة</th><th>التاريخ</th></tr></thead>
+      <tbody>
+        <% data.imports.forEach((i) => { %>
+          <tr>
+            <td><b><%= i.source_system %></b></td><td><%= i.kind %></td><td><%= i.filename || '—' %></td>
+            <td><%= fmt.num(i.rows_total) %></td><td><%= fmt.num(i.rows_inserted) %></td>
+            <td><span class="pill <%= i.status === 'done' ? 'approved' : 'pending' %>"><%= i.status %></span></td>
+            <td><%= fmt.dateAr(i.created_at) %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    <p class="caption">كل صف في act_claims شايل source_system و source_file_id، فأي رقم في المنصة يمكن رجوعه للملف اللي جابه.</p>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>حجم البيانات</h2><span class="src">عدد الصفوف في كل جدول</span></div>
+    <table class="table mini">
+      <% data.counts.forEach((c) => { %><tr><td class="mono"><%= c.t %></td><td><b><%= fmt.num(c.c) %></b></td></tr><% }) %>
+    </table>
+    <div class="card-head"><h2>حالة البيانات</h2><span class="src">act_meta</span></div>
+    <table class="table mini">
+      <tr><td>وضع البيانات</td><td><b><%= meta.demo ? 'تجريبية (مولّدة)' : 'حقيقية (مستوردة)' %></b></td></tr>
+      <tr><td>حتى تاريخ</td><td><%= fmt.dateAr(meta.as_of) %></td></tr>
+      <tr><td>آخر توليد/استيراد</td><td><%= fmt.dateAr(meta.generated_at) %></td></tr>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>من فين بتيجي البيانات</h2></div>
+  <ul class="sources-list">
+    <li><b>منصة الرعاية (مباشر):</b> الكليمز والموافقات والباتشات ومراحل مراجعتها والسداد والتسويات والخصومات والشبكة وأسعار التعاقد — نفس قاعدة بيانات النشاط.</li>
+    <li><b>NiceDeer:</b> تقرير الاستهلاكات وتقرير الكليمز (الدلتا) — استيراد ملف.</li>
+    <li><b>Medright:</b> تقارير الوثائق التلاتة (الصعيد، القاهرة، الدلتا) — استيراد ملف.</li>
+    <li><b>ملف الميزانية:</b> المخصص لكل عقد وكل بند خدمة.</li>
+    <li><b>ملف المزايا والحدود:</b> الحد الأقصى لكل برنامج ومدة الوثيقة.</li>
+  </ul>
+  <p class="caption">دلوقتي المنصة على بيانات تجريبية. أول ما يوصل أول ملف، بيتم استيراده من شاشة الاستيراد، وكل رقم في المنصة بيشاور على الملف اللي جابه.</p>
+</section>
+
+<%- include('partials/footer') %>

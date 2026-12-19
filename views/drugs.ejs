@@ -1,0 +1,41 @@
+<%- include('partials/header') %>
+<% const total = data.rows.reduce((s, r) => s + Number(r.amount), 0);
+   const chronic = data.rows.filter((r) => r.care_type === 'chronic').reduce((s, r) => s + Number(r.amount), 0); %>
+
+<section class="kpis">
+  <div class="kpi"><span class="kpi-label">إجمالي استهلاك الأدوية</span><b class="kpi-value"><%= fmt.egpShort(total) %></b><span class="kpi-src">act_services.category = drug</span></div>
+  <div class="kpi"><span class="kpi-label">نسبة الأدوية المزمنة</span><b class="kpi-value"><%= fmt.pct(chronic / (total || 1)) %></b><span class="kpi-src">care_type = chronic</span></div>
+  <div class="kpi"><span class="kpi-label">عدد أصناف مصروفة</span><b class="kpi-value"><%= fmt.num(data.rows.length) %></b><span class="kpi-src">أصناف ظاهرة في الفترة</span></div>
+</section>
+
+<section class="grid2">
+  <div class="card">
+    <div class="card-head"><h2>الاتجاه الشهري</h2><span class="src">act_claims.period_month</span></div>
+    <%- charts.line(data.monthly.map((m) => ({ label: fmt.monthName(m.month).slice(0, 4), value: m.amount })), { color: '#0e7490' }) %>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>أعلى ١٠ مقدمي خدمة صرفًا</h2><span class="src">act_providers × category = drug</span></div>
+    <%- charts.hbars(data.byProvider.map((p) => ({ label: p.name, value: p.amount, sub: `${fmt.num(p.claims)} صرف` }))) %>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>الأدوية الأكثر استهلاكًا</h2><span class="src">act_services × act_claims</span></div>
+  <table class="table">
+    <thead><tr><th>الدواء</th><th>النوع</th><th>عدد الصرف</th><th>عدد المستفيدين</th><th>القيمة</th><th>متوسط الصرف</th></tr></thead>
+    <tbody>
+      <% data.rows.forEach((r) => { %>
+        <tr>
+          <td><b><%= r.name %></b></td>
+          <td><span class="pill <%= r.care_type === 'chronic' ? 'pending' : 'approved' %>"><%= fmt.CARE_AR[r.care_type] %></span></td>
+          <td><%= fmt.num(r.claims) %></td>
+          <td><%= fmt.num(r.members) %></td>
+          <td><b><%= fmt.egp(r.amount) %></b></td>
+          <td><%= fmt.egp(Number(r.amount) / Math.max(Number(r.claims), 1)) %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+
+<%- include('partials/footer') %>

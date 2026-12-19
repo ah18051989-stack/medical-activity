@@ -1,0 +1,279 @@
+// بيانات تجريبية واقعية للنشاط الطبي — مولّدة ببذرة ثابتة، فالنتايج ما بتتغيّرش بين التشغيلات.
+// كل الأرقام تجريبية ومكتوب عليها كده في المنصة (act_meta.demo = 1).
+
+const FIRST_M = ['محمد', 'أحمد', 'محمود', 'مصطفى', 'إبراهيم', 'كريم', 'هشام', 'سامي', 'عمرو', 'طارق', 'وليد', 'شريف', 'ياسر', 'حسام', 'أيمن', 'عادل', 'مجدي', 'رضا', 'نادر', 'باسم'];
+const FIRST_F = ['فاطمة', 'منى', 'هبة', 'سارة', 'نهى', 'دعاء', 'إيمان', 'رانيا', 'شيماء', 'أمل', 'ياسمين', 'مروة', 'نيفين', 'سلمى', 'غادة', 'هند'];
+const FAMILY = ['حسني', 'عبد الرحمن', 'السيد', 'الشريف', 'فؤاد', 'كامل', 'سليمان', 'منصور', 'عبد العزيز', 'الشاذلي', 'بدوي', 'زكي', 'عوض', 'رمضان', 'الطحاوي', 'الجندي', 'مبارك', 'صقر', 'الديب', 'حجازي'];
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+const iso = (y, m, d, h = 9, mi = 0) => `${y}-${pad(m)}-${pad(d)}T${pad(h)}:${pad(mi)}:00Z`;
+const dateOnly = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+const addDays = (d, days) => { const x = new Date(d); x.setUTCDate(x.getUTCDate() + days); return x; };
+
+export const EXCEPTION_REASONS = [
+  { code: 'over_max_limit', text: 'تجاوز الحد الأقصى للوثيقة' },
+  { code: 'hereditary_lifesaving', text: 'حالة وراثية / إنقاذ حياة' },
+  { code: 'uncovered_service', text: 'خدمة خارج لائحة العلاج' },
+  { code: 'out_of_network', text: 'مقدم خدمة خارج الشبكة' },
+  { code: 'chronic_extension', text: 'استكمال علاج مزمن بعد نفاد الحد' },
+];
+
+const CONTRACTS = [
+  { code: 'CAIRO', name: 'وثيقة القاهرة', region: 'القاهرة', administrator: 'Medright', period_start: '2026-07-01', period_end: '2027-06-30', budget: 40_000_000_00, limit: 25_000_00, weight: 0.42 },
+  { code: 'SAID', name: 'وثيقة الصعيد', region: 'الصعيد', administrator: 'Medright', period_start: '2026-07-01', period_end: '2027-06-30', budget: 17_000_000_00, limit: 18_000_00, weight: 0.22 },
+  { code: 'DELTA', name: 'وثيقة الدلتا', region: 'الدلتا', administrator: 'NiceDeer', period_start: '2026-05-01', period_end: '2027-04-30', budget: 25_000_000_00, limit: 20_000_00, weight: 0.36 },
+];
+
+const INTERNAL_PROVIDERS = [
+  { name: 'مستشفى العربي التخصصي', region: 'القاهرة', type: 'hospital', contract: 'CAIRO' },
+  { name: 'مستشفى العربي — الصعيد', region: 'الصعيد', type: 'hospital', contract: 'SAID' },
+  { name: 'عيادة مصنع القاهرة', region: 'القاهرة', type: 'clinic', contract: 'CAIRO' },
+  { name: 'عيادة مصنع طنطا', region: 'الدلتا', type: 'clinic', contract: 'DELTA' },
+  { name: 'عيادة مصنع أسيوط', region: 'الصعيد', type: 'clinic', contract: 'SAID' },
+];
+
+const EXTERNAL_PROVIDERS = [
+  ['مستشفى النيل التخصصي', 'hospital', 'القاهرة'], ['مستشفى الشفاء', 'hospital', 'القاهرة'], ['مستشفى دار الفؤاد', 'hospital', 'القاهرة'],
+  ['مركز الأشعة الحديث', 'scan', 'القاهرة'], ['معامل المختبر', 'lab', 'القاهرة'], ['صيدليات العزبي', 'pharmacy', 'القاهرة'],
+  ['مستشفى المنصورة العام', 'hospital', 'الدلتا'], ['مستشفى طنطا التخصصي', 'hospital', 'الدلتا'], ['معامل البرج — طنطا', 'lab', 'الدلتا'],
+  ['مركز أشعة الدلتا', 'scan', 'الدلتا'], ['صيدليات سيف', 'pharmacy', 'الدلتا'], ['عيادات المنصورة التخصصية', 'clinic', 'الدلتا'],
+  ['مستشفى أسيوط الجامعي', 'hospital', 'الصعيد'], ['مستشفى الأمل — أسيوط', 'hospital', 'الصعيد'], ['معامل ألفا — أسيوط', 'lab', 'الصعيد'],
+  ['مركز أشعة الصعيد', 'scan', 'الصعيد'], ['صيدليات مصر — أسيوط', 'pharmacy', 'الصعيد'], ['عيادات قنا التخصصية', 'clinic', 'الصعيد'],
+  ['مستشفى سوهاج العام', 'hospital', 'الصعيد'], ['مستشفى طنطا الجامعي', 'hospital', 'الدلتا'],
+];
+
+// [الاسم, التصنيف, مزمن/حاد, سعر التعاقد بالجنيه, وزن التكرار]
+const SERVICES = [
+  ['استشارة باطنة', 'consult', 'acute', 250, 12], ['استشارة عظام', 'consult', 'acute', 300, 7],
+  ['استشارة أطفال', 'consult', 'acute', 250, 6], ['استشارة جلدية', 'consult', 'acute', 250, 4],
+  ['استشارة نساء وتوليد', 'consult', 'acute', 300, 3], ['استشارة قلب', 'consult', 'chronic', 350, 5],
+  ['استشارة صدر', 'consult', 'acute', 300, 3], ['استشارة أنف وأذن', 'consult', 'acute', 300, 2],
+  ['صورة دم كاملة CBC', 'lab', 'acute', 120, 14], ['وظائف كبد', 'lab', 'acute', 180, 8],
+  ['وظائف كلى', 'lab', 'acute', 180, 8], ['سكر صائم', 'lab', 'chronic', 60, 11],
+  ['سكر تراكمي HbA1c', 'lab', 'chronic', 220, 9], ['دهون كاملة', 'lab', 'chronic', 200, 6],
+  ['تحليل بول', 'lab', 'acute', 70, 9], ['هرمون الغدة TSH', 'lab', 'chronic', 240, 5],
+  ['فيتامين د', 'lab', 'acute', 350, 4], ['مزرعة حساسية', 'lab', 'acute', 400, 2],
+  ['أشعة سينية بسيطة', 'rad', 'acute', 180, 8], ['أشعة مقطعية CT', 'rad', 'acute', 1800, 3],
+  ['رنين مغناطيسي MRI', 'rad', 'acute', 3200, 2], ['سونار بطن', 'rad', 'acute', 600, 4],
+  ['موجات صوتية على القلب Echo', 'rad', 'chronic', 900, 3], ['دوبلر أطراف', 'rad', 'acute', 850, 1],
+  ['استئصال الزائدة', 'surgery', 'acute', 14000, 1], ['منظار مرارة', 'surgery', 'acute', 22000, 1],
+  ['تفتيت حصوات', 'surgery', 'acute', 18000, 1], ['ولادة قيصرية', 'surgery', 'acute', 26000, 1],
+  ['تثبيت فقرات', 'surgery', 'acute', 85000, 1], ['تغيير مفصل ركبة', 'surgery', 'acute', 95000, 1],
+  ['منظار ركبة', 'surgery', 'acute', 30000, 1], ['جلسات علاج طبيعي', 'physio', 'acute', 200, 6],
+  ['تنظيف أسنان', 'dental', 'acute', 400, 3], ['حشو عصب', 'dental', 'acute', 1500, 2],
+  ['تركيب تاج', 'dental', 'acute', 3500, 1], ['خلع ضرس', 'dental', 'acute', 800, 2],
+  ['غسيل كلوي — جلسة', 'other', 'chronic', 900, 3], ['جلسة كيماوي', 'other', 'chronic', 4500, 1],
+  ['مستلزمات جراحية', 'other', 'acute', 2500, 2], ['إقامة بالمستشفى — يوم', 'other', 'acute', 1800, 3],
+  // أدوية
+  ['ميتفورمين ٥٠٠ مجم', 'drug', 'chronic', 90, 10], ['إنسولين لانتوس', 'drug', 'chronic', 620, 6],
+  ['أملوديبين ٥ مجم', 'drug', 'chronic', 110, 9], ['أتورفاستاتين ٢٠', 'drug', 'chronic', 180, 7],
+  ['ليفوثيروكسين ٥٠', 'drug', 'chronic', 70, 6], ['سالبوتامول بخاخ', 'drug', 'chronic', 140, 4],
+  ['أوميبرازول ٢٠', 'drug', 'acute', 95, 8], ['باراسيتامول ٥٠٠', 'drug', 'acute', 40, 10],
+  ['أموكسيسيلين ٥٠٠', 'drug', 'acute', 85, 9], ['سيفترياكسون حقن', 'drug', 'acute', 210, 5],
+  ['ديكلوفيناك ٧٥', 'drug', 'acute', 120, 5], ['لوراتادين ١٠', 'drug', 'acute', 75, 6],
+  ['أموكسيكلاف ١ جم', 'drug', 'acute', 190, 6], ['إيزوتريتينوين', 'drug', 'acute', 260, 2],
+  ['إبرة إينوكسابارين', 'drug', 'acute', 340, 3], ['فيتامين د ٥٠٠٠٠', 'drug', 'acute', 150, 4],
+];
+
+const DEPARTMENTS = {
+  data_entry: ['سارة عبد الله', 'منال حسن', 'أحمد سمير', 'نهى فتحي', 'كريم عادل', 'دينا مصطفى', 'حسن رمضان', 'إيمان صابر'],
+  medical_review: ['د. هالة منصور', 'د. شريف نبيل', 'د. عمرو لطفي', 'د. ريهام سالم', 'د. طارق يوسف', 'د. مروة جمال'],
+  financial_review: ['محمود الشربيني', 'هبة الديب', 'أسامة فؤاد', 'ياسمين عبد الحميد', 'نادر صقر'],
+  payment: ['وليد حجازي', 'سلمى رشدي', 'باسم عوض'],
+  antifraud: ['مصطفى الجندي', 'غادة كامل', 'أيمن الطحاوي'],
+};
+
+export function seedDemo(db, q) {
+  const rnd = mulberry32(20261219);
+  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+  const ri = (min, max) => min + Math.floor(rnd() * (max - min + 1));
+  const nowIso = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+
+  // ===== العقود =====
+  const contractIds = {};
+  for (const c of CONTRACTS) {
+    const r = q.run(db, `INSERT INTO act_contracts (code, name, region, administrator, period_start, period_end, budget_piasters, max_limit_piasters, source_system)
+      VALUES (?,?,?,?,?,?,?,?,?)`, c.code, c.name, c.region, c.administrator, c.period_start, c.period_end, c.budget, c.limit, 'demo');
+    contractIds[c.code] = r.lastId;
+  }
+
+  // ===== الموظفون داخل النشاط =====
+  const staff = { data_entry: [], medical_review: [], financial_review: [], payment: [], antifraud: [] };
+  for (const [dept, names] of Object.entries(DEPARTMENTS)) {
+    for (const n of names) {
+      const r = q.run(db, 'INSERT INTO act_staff (name, department) VALUES (?,?)', n, dept);
+      staff[dept].push(r.lastId);
+    }
+  }
+
+  // ===== مقدم الخدمة =====
+  const providers = [];
+  for (const p of INTERNAL_PROVIDERS) {
+    const r = q.run(db, `INSERT INTO act_providers (code, name, type, region, sector, contract_id, settlement_days)
+      VALUES (?,?,?,?, 'internal', ?, 30)`, 'INT-' + p.name.slice(0, 6), p.name, p.type, p.region, contractIds[p.contract]);
+    providers.push({ id: r.lastId, name: p.name, type: p.type, region: p.region, sector: 'internal', contract: p.contract });
+  }
+  EXTERNAL_PROVIDERS.forEach(([name, type, region], i) => {
+    const r = q.run(db, `INSERT INTO act_providers (code, name, type, region, sector, settlement_days)
+      VALUES (?,?,?,?, 'external', ?)`, 'EXT-' + String(i + 1).padStart(3, '0'), name, type, region, type === 'pharmacy' ? 30 : 60);
+    providers.push({ id: r.lastId, name, type, region, sector: 'external', contract: null });
+  });
+
+  // ===== قاموس الخدمات =====
+  const services = [];
+  SERVICES.forEach(([name, category, care, price, weight], i) => {
+    const r = q.run(db, `INSERT INTO act_services (code, name, category, care_type) VALUES (?,?,?,?)`,
+      'SRV-' + String(i + 1).padStart(3, '0'), name, category, care);
+    services.push({ id: r.lastId, name, category, care, price: Math.round(price * 100), weight });
+  });
+  for (const s of services) if (s.care === 'chronic') s.weight *= 3;
+  const totalWeight = services.reduce((s, x) => s + x.weight, 0);
+
+
+  // ===== المشتركون =====
+  const employees = []; // {no, name, contractCode, contractId, contract, dependents:[...]}
+  const EMP_COUNT = 4200;
+  for (let i = 0; i < EMP_COUNT; i++) {
+    const c = (() => { const x = rnd(); let acc = 0; for (const cc of CONTRACTS) { acc += cc.weight; if (x <= acc) return cc; } return CONTRACTS[0]; })();
+    const male = rnd() < 0.72;
+    const first = male ? pick(FIRST_M) : pick(FIRST_F);
+    const name = `${first} ${pick(FAMILY)}`;
+    const no = String(100000 + i);
+    const birthYear = ri(1965, 2002);
+    const emp = { no, name, contractCode: c.code, contractId: contractIds[c.code], contract: c, birthYear, gender: male ? 'male' : 'female', dependents: [] };
+    q.run(db, `INSERT INTO act_members (employee_no, full_name, relation, contract_id, gender, birth_year, hire_date)
+      VALUES (?,?, 'employee', ?,?,?,?)`, no, name, emp.contractId, emp.gender, birthYear, dateOnly(ri(2005, 2025), ri(1, 12), ri(1, 28)));
+    q.run(db, `INSERT INTO act_limits (employee_no, contract_id, period_start, period_end, max_limit_piasters)
+      VALUES (?,?,?,?,?)`, no, emp.contractId, c.period_start, c.period_end, c.limit);
+    // تابعين: ٦٠٪ من الموظفين عندهم تابع أو اتنين
+    const deps = rnd() < 0.6 ? ri(1, 2) : 0;
+    for (let d = 0; d < deps; d++) {
+      const relation = rnd() < 0.5 ? 'spouse' : 'child';
+      const dMale = relation === 'child' ? rnd() < 0.52 : !male;
+      const dName = `${dMale ? pick(FIRST_M) : pick(FIRST_F)} ${name.split(' ')[1] || pick(FAMILY)}`;
+      q.run(db, `INSERT INTO act_members (employee_no, full_name, relation, principal_employee_no, contract_id, gender, birth_year)
+        VALUES (?,?,?,?,?,?,?)`, no, dName, relation, no, emp.contractId, dMale ? 'male' : 'female', relation === 'child' ? ri(2005, 2023) : ri(1968, 1995));
+      emp.dependents.push({ relation });
+    }
+    employees.push(emp);
+  }
+
+  // ===== المطالبات =====
+  // ٢٠٪ من الموظفين بيستهلكوا ٦٥٪ من القيمة (توزيع واقعي)
+  const heavy = new Set();
+  while (heavy.size < Math.round(EMP_COUNT * 0.05)) heavy.add(employees[ri(0, EMP_COUNT - 1)].no);
+
+  const claimsPerMonth = { 1: 1900, 2: 1850, 3: 2100, 4: 2050, 5: 2150, 6: 2200, 7: 2300, 8: 2400, 9: 2350, 10: 2250, 11: 2150, 12: 1250 };
+  let claimSeq = 0;
+  const insertClaim = db.prepare(`INSERT INTO act_claims
+    (claim_no, source_system, employee_no, member_name, contract_id, provider_id, provider_name_raw, service_id, service_name_raw,
+     service_date, period_year, period_month, billed_piasters, approved_piasters, patient_share_piasters, paid_piasters, deduction_piasters,
+     status, sector, care_type, exception_reason, rejection_reason, entered_at, entered_by, medical_reviewed_at, medical_reviewed_by,
+     financial_reviewed_at, financial_reviewed_by, settled_at, settled_by)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+
+  const claims = [];
+  for (let month = 1; month <= 12; month++) {
+    const count = claimsPerMonth[month];
+    for (let k = 0; k < count; k++) {
+      const emp = employees[ri(0, EMP_COUNT - 1)];
+      const isHeavy = heavy.has(emp.no);
+      const day = month === 12 ? ri(1, 18) : ri(1, 28);
+      const service = (() => {
+        let w = rnd() * totalWeight;
+        for (const s of services) { w -= s.weight * (isHeavy ? 1 : 0.8); if (w <= 0) return s; }
+        return services[0];
+      })();
+      // مقدم الخدمة: داخلي حسب المنطقة، أو خارجي في نفس المنطقة
+      const internalForRegion = providers.filter((p) => p.sector === 'internal' && p.region === emp.contract.region);
+      const externalForRegion = providers.filter((p) => p.sector === 'external' && p.region === emp.contract.region);
+      const useInternal = rnd() < 0.34 && internalForRegion.length;
+      const provider = useInternal ? pick(internalForRegion) : (externalForRegion.length ? pick(externalForRegion) : pick(providers));
+      // السعر: تعاقد الخدمة مع اختلاف حسب مقدم الخدمة
+      const variance = 0.85 + rnd() * 0.5;
+      const billed = Math.round(service.price * variance * 2.2 * (service.category === 'surgery' ? (0.9 + rnd() * 0.35) : 1));
+      const rejected = rnd() < 0.042;
+      const deduction = rejected ? 0 : Math.round(billed * (rnd() < 0.18 ? rnd() * 0.12 : 0));
+      const approved = rejected ? 0 : billed;
+      const patientShare = rejected ? 0 : Math.round(approved * (service.category === 'drug' ? 0.15 : 0.10));
+      const net = Math.max(0, approved - deduction - patientShare);
+      const status = rejected ? 'rejected' : (month === 12 && rnd() < 0.35 ? (rnd() < 0.5 ? 'received' : 'calculated') : (rnd() < 0.08 ? 'partially_paid' : 'paid'));
+      const paid = status === 'paid' ? net : status === 'partially_paid' ? Math.round(net * 0.6) : 0;
+
+      // استثناءات خارج اللائحة (٢.٦٪ من المطالبات، وبتزيد في العمليات الكبيرة)
+      let exceptionReason = null;
+      if (rnd() < (service.category === 'surgery' ? 0.06 : 0.018)) {
+        exceptionReason = pick(EXCEPTION_REASONS).code;
+      }
+
+      const serviceDate = new Date(Date.UTC(2026, month - 1, day, ri(8, 17), ri(0, 59)));
+      const entered = addDays(serviceDate, ri(0, 3));
+      const medical = addDays(entered, ri(0, 2));
+      const financial = addDays(medical, ri(0, 3));
+      const settled = addDays(financial, ri(12, 46));
+      const isSettled = status === 'paid' || status === 'partially_paid';
+
+      claimSeq += 1;
+      const claimNo = `CLM-2026-${String(claimSeq).padStart(5, '0')}`;
+      const row = [
+        claimNo, 'demo', emp.no, emp.name, emp.contractId, provider.id, provider.name, service.id, service.name,
+        serviceDate.toISOString().slice(0, 10), 2026, month, billed, approved, patientShare, paid, deduction,
+        status, provider.sector, service.care, exceptionReason, rejected ? 'الخدمة غير مطابقة للتشخيص' : null,
+        iso(entered.getUTCFullYear(), entered.getUTCMonth() + 1, entered.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.data_entry),
+        iso(medical.getUTCFullYear(), medical.getUTCMonth() + 1, medical.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.medical_review),
+        iso(financial.getUTCFullYear(), financial.getUTCMonth() + 1, financial.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.financial_review),
+        isSettled ? iso(settled.getUTCFullYear(), settled.getUTCMonth() + 1, settled.getUTCDate(), 10 + ri(0, 5), ri(0, 59)) : null,
+        isSettled ? pick(staff.payment) : null,
+      ];
+      const r = insertClaim.run(...row);
+      if (exceptionReason) claims.push({ id: r.lastInsertRowid, employeeNo: emp.no, contractId: emp.contractId, serviceId: service.id, providerId: provider.id, amount: billed, reason: exceptionReason, status, serviceDate });
+    }
+  }
+
+  // ===== الاستثناءات =====
+  claims.forEach((c, i) => {
+    const reason = EXCEPTION_REASONS.find((x) => x.code === c.reason);
+    const decided = rnd() < 0.9;
+    q.run(db, `INSERT INTO act_exceptions (exception_no, claim_id, employee_no, contract_id, service_id, provider_id, reason_code, reason_text,
+      amount_piasters, status, decided_by, decided_at, note)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `EXC-2026-${String(i + 1).padStart(4, '0')}`, c.id, c.employeeNo, c.contractId, c.serviceId, c.providerId, c.reason, reason.text,
+      c.amount, decided ? 'approved' : 'pending', decided ? pick(staff.medical_review) : null, decided ? `${c.serviceDate}T12:00:00Z` : null,
+      c.reason === 'over_max_limit' ? 'الموظف تعدى الحد الأقصى للوثيقة' : null);
+  });
+
+  // ===== الميزانية: بتتحسب من الاستهلاك الفعلي مع هوامش مختلفة لكل بند =====
+  // (في الواقع بتيجي من ملف الميزانية؛ هنا بنولّدها بنفس شكلها عشان الشاشة تكون واقعية)
+  const budgetFactors = { surgery: 0.94, rad: 1.06, consult: 1.22, lab: 1.15, drug: 1.30, physio: 1.35, dental: 1.10, other: 1.05 };
+  const spendByCat = q.all(db, `SELECT c.contract_id, s.category, SUM(c.billed_piasters) AS spent
+    FROM act_claims c JOIN act_services s ON s.id = c.service_id GROUP BY c.contract_id, s.category`);
+  for (const row of spendByCat) {
+    const c = CONTRACTS.find((x) => contractIds[x.code] === Number(row.contract_id));
+    const factor = budgetFactors[row.category] || 1.1;
+    q.run(db, `INSERT INTO act_budgets (contract_id, category, period_start, period_end, allocated_piasters)
+      VALUES (?,?,?,?,?)`, row.contract_id, row.category, c.period_start, c.period_end, Math.round(Number(row.spent) * factor));
+  }
+  for (const c of CONTRACTS) {
+    const total = q.get(db, 'SELECT COALESCE(SUM(allocated_piasters),0) AS t FROM act_budgets WHERE contract_id = ?', contractIds[c.code]);
+    q.run(db, 'UPDATE act_contracts SET budget_piasters = ? WHERE id = ?', Number(total.t), contractIds[c.code]);
+  }
+
+  q.run(db, `INSERT INTO act_imports (source_system, kind, filename, rows_total, rows_inserted, rows_skipped, status, note)
+    VALUES ('demo','seed','بيانات تجريبية مولّدة',?,?,0,'done','بيانات تجريبية للعرض — مش بيانات حقيقية')`, claimSeq, claimSeq);
+  q.run(db, `INSERT INTO act_meta (key, value) VALUES ('demo','1')`);
+  q.run(db, `INSERT INTO act_meta (key, value) VALUES ('generated_at',?)`, nowIso);
+  q.run(db, `INSERT INTO act_meta (key, value) VALUES ('as_of',?)`, dateOnly(2026, 12, 19));
+
+  return { employees: EMP_COUNT, claims: claimSeq, exceptions: claims.length };
+}

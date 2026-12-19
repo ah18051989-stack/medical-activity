@@ -1,0 +1,41 @@
+<%- include('partials/header') %>
+<% const total = data.rows.reduce((s, r) => s + Number(r.amount), 0);
+   const internal = data.rows.filter((r) => r.sector === 'internal').reduce((s, r) => s + Number(r.amount), 0); %>
+
+<section class="kpis">
+  <div class="kpi"><span class="kpi-label">إجمالي المستحق لمقدمي الخدمة</span><b class="kpi-value"><%= fmt.egpShort(total) %></b><span class="kpi-src">act_claims.billed_piasters</span></div>
+  <div class="kpi"><span class="kpi-label">عدد مقدمي الخدمة</span><b class="kpi-value"><%= fmt.num(data.rows.length) %></b><span class="kpi-src">ظاهرين في الفترة</span></div>
+  <div class="kpi"><span class="kpi-label">حصة القطاع الداخلي</span><b class="kpi-value"><%= fmt.pct(internal / (total || 1)) %></b><span class="kpi-src"><%= fmt.egpShort(internal) %> ج.م</span></div>
+  <div class="kpi"><span class="kpi-label">متوسط مدة السداد</span><b class="kpi-value"><%= fmt.hours(data.rows.reduce((s, r) => s + r.avgSettleDays * Number(r.claims), 0) / Math.max(data.rows.reduce((s, r) => s + Number(r.claims), 0), 1) * 24) %></b><span class="kpi-src">من المراجعة المالية للسداد</span></div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>أداء مقدمي الخدمة</h2><span class="src">act_claims × act_providers</span></div>
+  <table class="table dense">
+    <thead><tr><th>مقدم الخدمة</th><th>النوع</th><th>القطاع</th><th>المنطقة</th><th>مطالبات</th><th>القيمة</th><th>متوسط الفاتورة</th><th>نسبة الرفض</th><th>نسبة الخصم</th><th>متوسط السداد</th><th>استثناءات</th></tr></thead>
+    <tbody>
+      <% data.rows.forEach((r) => { %>
+        <tr>
+          <td><b><%= r.name %></b></td>
+          <td><%= ({ hospital: 'مستشفى', clinic: 'عيادة', lab: 'معمل', pharmacy: 'صيدلية', scan: 'أشعة', doctor: 'طبيب' })[r.type] || r.type %></td>
+          <td><span class="pill <%= r.sector %>"><%= fmt.SECTOR_AR[r.sector] %></span></td>
+          <td><%= r.region %></td>
+          <td><%= fmt.num(r.claims) %></td>
+          <td><b><%= fmt.egpShort(r.amount) %></b></td>
+          <td><%= fmt.egp(r.avg_invoice) %></td>
+          <td class="<%= r.rejectionRate > 0.06 ? 'neg' : '' %>"><%= fmt.pct(r.rejectionRate) %></td>
+          <td class="<%= r.deductionRate > 0.05 ? 'neg' : '' %>"><%= fmt.pct(r.deductionRate) %></td>
+          <td><%= fmt.hours(r.avgSettleDays * 24) %></td>
+          <td><%= fmt.num(r.exceptions) %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>حسب نوع مقدم الخدمة</h2><span class="src">act_providers.type</span></div>
+  <%- charts.stacked(data.byType.map((t, i) => ({ label: ({ hospital: 'مستشفى', clinic: 'عيادة', lab: 'معمل', pharmacy: 'صيدلية', scan: 'أشعة' })[t.type] || t.type, value: t.amount, color: ['#0e7490', '#f59e0b', '#7c3aed', '#059669', '#b91c1c'][i % 5] }))) %>
+</section>
+
+<%- include('partials/footer') %>

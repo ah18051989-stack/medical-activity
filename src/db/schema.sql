@@ -1,0 +1,171 @@
+-- منصة إدارة النشاط الطبي — مخطط قاعدة البيانات
+-- كل المبالغ بالقرش (عدد صحيح). كل التواريخ نص ISO (YYYY-MM-DD أو YYYY-MM-DDTHH:MM:SSZ).
+-- كل الجداول ببادئة act_ عشان تقدر تعيش في نفس قاعدة بيانات منصة الرعاية من غير تعارض.
+
+-- ===== العقود/الوثائق =====
+CREATE TABLE IF NOT EXISTS act_contracts (
+  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  code               TEXT NOT NULL UNIQUE,
+  name               TEXT NOT NULL,
+  region             TEXT NOT NULL,
+  administrator      TEXT,
+  period_start       TEXT NOT NULL,
+  period_end         TEXT NOT NULL,
+  budget_piasters    INTEGER NOT NULL DEFAULT 0,
+  max_limit_piasters INTEGER,
+  source_system      TEXT NOT NULL DEFAULT 'demo',
+  active             INTEGER NOT NULL DEFAULT 1
+);
+
+-- ===== مقدم الخدمة: داخلي (مستشفيات وعيادات المصانع) أو خارجي (الشبكة) =====
+CREATE TABLE IF NOT EXISTS act_providers (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  code            TEXT,
+  name            TEXT NOT NULL,
+  name_aliases    TEXT,
+  type            TEXT NOT NULL DEFAULT 'hospital',
+  region          TEXT,
+  sector          TEXT NOT NULL DEFAULT 'external' CHECK (sector IN ('internal','external')),
+  contract_id     INTEGER REFERENCES act_contracts(id),
+  settlement_days INTEGER NOT NULL DEFAULT 60,
+  active          INTEGER NOT NULL DEFAULT 1
+);
+
+-- ===== قاموس الخدمات/الأنشطة الموحد (NiceDeer vs Medright: نفس الخدمة بأسماء مختلفة) =====
+CREATE TABLE IF NOT EXISTS act_services (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  code          TEXT,
+  name          TEXT NOT NULL,
+  name_aliases  TEXT,
+  category      TEXT NOT NULL DEFAULT 'other',
+  care_type     TEXT NOT NULL DEFAULT 'acute' CHECK (care_type IN ('chronic','acute')),
+  active        INTEGER NOT NULL DEFAULT 1
+);
+
+-- ===== المشتركون (الرقم الوظيفي هو مفتاح الربط بين كل العقود) =====
+CREATE TABLE IF NOT EXISTS act_members (
+  id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+  employee_no           TEXT NOT NULL,
+  full_name             TEXT NOT NULL,
+  relation              TEXT NOT NULL DEFAULT 'employee' CHECK (relation IN ('employee','spouse','child','parent','retiree')),
+  principal_employee_no TEXT,
+  contract_id           INTEGER NOT NULL REFERENCES act_contracts(id),
+  gender                TEXT,
+  birth_year            INTEGER,
+  hire_date             TEXT,
+  active                INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS idx_act_members_emp ON act_members(employee_no);
+
+-- ===== الموظفون داخل النشاط (للإنتاجية وزمن الدورة) =====
+CREATE TABLE IF NOT EXISTS act_staff (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT NOT NULL,
+  department TEXT NOT NULL CHECK (department IN ('data_entry','medical_review','financial_review','payment','antifraud')),
+  active     INTEGER NOT NULL DEFAULT 1
+);
+
+-- ===== سجل الاستيراد (لبيان مصدر كل رقم) =====
+CREATE TABLE IF NOT EXISTS act_imports (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  source_system TEXT NOT NULL,
+  kind          TEXT NOT NULL,
+  filename      TEXT,
+  rows_total    INTEGER NOT NULL DEFAULT 0,
+  rows_inserted INTEGER NOT NULL DEFAULT 0,
+  rows_skipped  INTEGER NOT NULL DEFAULT 0,
+  status        TEXT NOT NULL DEFAULT 'done',
+  note          TEXT,
+  created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+
+-- ===== جدول الحقيقة: كل خدمة/مطالبة =====
+CREATE TABLE IF NOT EXISTS act_claims (
+  id                     INTEGER PRIMARY KEY AUTOINCREMENT,
+  claim_no               TEXT NOT NULL UNIQUE,
+  source_system          TEXT NOT NULL DEFAULT 'demo',
+  source_file_id         INTEGER REFERENCES act_imports(id),
+  employee_no            TEXT NOT NULL,
+  member_name            TEXT,
+  contract_id            INTEGER REFERENCES act_contracts(id),
+  provider_id            INTEGER REFERENCES act_providers(id),
+  provider_name_raw      TEXT,
+  service_id             INTEGER REFERENCES act_services(id),
+  service_name_raw       TEXT,
+  service_date           TEXT NOT NULL,
+  period_year            INTEGER NOT NULL,
+  period_month           INTEGER NOT NULL,
+  billed_piasters        INTEGER NOT NULL DEFAULT 0,
+  approved_piasters      INTEGER NOT NULL DEFAULT 0,
+  patient_share_piasters INTEGER NOT NULL DEFAULT 0,
+  paid_piasters          INTEGER NOT NULL DEFAULT 0,
+  deduction_piasters     INTEGER NOT NULL DEFAULT 0,
+  status                 TEXT NOT NULL DEFAULT 'paid' CHECK (status IN ('received','calculated','partially_paid','paid','rejected')),
+  sector                 TEXT NOT NULL DEFAULT 'external' CHECK (sector IN ('internal','external')),
+  care_type              TEXT NOT NULL DEFAULT 'acute' CHECK (care_type IN ('chronic','acute')),
+  exception_reason       TEXT,
+  rejection_reason       TEXT,
+  entered_at             TEXT,
+  entered_by             INTEGER REFERENCES act_staff(id),
+  medical_reviewed_at    TEXT,
+  medical_reviewed_by    INTEGER REFERENCES act_staff(id),
+  financial_reviewed_at  TEXT,
+  financial_reviewed_by  INTEGER REFERENCES act_staff(id),
+  settled_at             TEXT,
+  settled_by             INTEGER REFERENCES act_staff(id),
+  created_at             TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_act_claims_date ON act_claims(service_date);
+CREATE INDEX IF NOT EXISTS idx_act_claims_emp ON act_claims(employee_no);
+CREATE INDEX IF NOT EXISTS idx_act_claims_contract ON act_claims(contract_id, service_date);
+CREATE INDEX IF NOT EXISTS idx_act_claims_provider ON act_claims(provider_id);
+CREATE INDEX IF NOT EXISTS idx_act_claims_service ON act_claims(service_id);
+
+-- ===== الميزانية المخصصة لكل عقد ولكل بند خدمة =====
+CREATE TABLE IF NOT EXISTS act_budgets (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  contract_id       INTEGER NOT NULL REFERENCES act_contracts(id),
+  category          TEXT NOT NULL,
+  period_start      TEXT NOT NULL,
+  period_end        TEXT NOT NULL,
+  allocated_piasters INTEGER NOT NULL DEFAULT 0,
+  note              TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_act_budgets_contract ON act_budgets(contract_id);
+
+-- ===== الحدود: لكل موظف لكل عقد، محسوبة على مدة الوثيقة (مش السنة الميلادية) =====
+CREATE TABLE IF NOT EXISTS act_limits (
+  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  employee_no        TEXT NOT NULL,
+  contract_id        INTEGER NOT NULL REFERENCES act_contracts(id),
+  period_start       TEXT NOT NULL,
+  period_end         TEXT NOT NULL,
+  max_limit_piasters INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_act_limits_emp ON act_limits(employee_no);
+
+-- ===== الاستثناءات خارج لائحة العلاج =====
+CREATE TABLE IF NOT EXISTS act_exceptions (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  exception_no    TEXT NOT NULL UNIQUE,
+  claim_id        INTEGER REFERENCES act_claims(id),
+  employee_no     TEXT NOT NULL,
+  contract_id     INTEGER REFERENCES act_contracts(id),
+  service_id      INTEGER REFERENCES act_services(id),
+  provider_id     INTEGER REFERENCES act_providers(id),
+  reason_code     TEXT NOT NULL,
+  reason_text     TEXT,
+  amount_piasters INTEGER NOT NULL DEFAULT 0,
+  status          TEXT NOT NULL DEFAULT 'approved' CHECK (status IN ('pending','approved','rejected')),
+  decided_by      INTEGER REFERENCES act_staff(id),
+  decided_at      TEXT,
+  note            TEXT,
+  created_at      TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+);
+CREATE INDEX IF NOT EXISTS idx_act_exceptions_reason ON act_exceptions(reason_code);
+
+-- ===== بيانات وصفية (آخر تحديث، وضع البيانات التجريبية) =====
+CREATE TABLE IF NOT EXISTS act_meta (
+  key   TEXT PRIMARY KEY,
+  value TEXT
+);

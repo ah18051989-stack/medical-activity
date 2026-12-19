@@ -1,0 +1,38 @@
+<%- include('partials/header') %>
+<section class="kpis">
+  <div class="kpi bad"><span class="kpi-label">تعدّوا الحد الأقصى</span><b class="kpi-value"><%= fmt.num(data.over.length) %></b><span class="kpi-src">استهلاكهم > مجموع حدودهم</span></div>
+  <div class="kpi warn"><span class="kpi-label">قربوا من الحد (٨٠٪+)</span><b class="kpi-value"><%= fmt.num(data.near.length) %></b><span class="kpi-src">٨٠٪ أو أكتر من الحد</span></div>
+  <div class="kpi"><span class="kpi-label">مستفيدون من أكتر من عقد</span><b class="kpi-value"><%= fmt.num(data.crossContract.length) %></b><span class="kpi-src">الرقم الوظيفي مشترك بين العقود</span></div>
+</section>
+
+<div class="notice light">
+  الحد محسوب على <b>مدة الوثيقة</b> (مش السنة الميلادية): القاهرة والصعيد ١ يوليو ٢٠٢٦ → ٣٠ يونيو ٢٠٢٧، والدلتا ١ مايو ٢٠٢٦ → ٣٠ أبريل ٢٠٢٧. الاستهلاك مجموع كل العقود على نفس الرقم الوظيفي.
+  <b>افتراض مفتوح:</b> دلوقتي الحد بيتجمع لكل العقود (حد واحد للموظف). لو السياسة حد لكل عقد، الشاشة تتغيّر بسطر واحد.
+</div>
+
+<section class="card">
+  <div class="card-head"><h2>استهلاك الموظف مقابل الحد</h2><span class="src">act_limits × act_claims (جوه مدة الوثيقة)</span></div>
+  <table class="table">
+    <thead><tr><th>الموظف</th><th>الرقم الوظيفي</th><th>عقود</th><th>الحد</th><th>الاستهلاك</th><th>النسبة</th><th>الحالة</th></tr></thead>
+    <tbody>
+      <% data.rows.slice(0, 100).forEach((r) => {
+           const used = Number(r.spent); const lim = Number(r.limit_amount) || 1; const u = used / lim; %>
+        <tr>
+          <td><b><%= r.name %></b></td>
+          <td class="mono">#<%= r.employee_no %></td>
+          <td><%= fmt.num(r.contracts) %></td>
+          <td><%= fmt.egp(lim) %></td>
+          <td><b><%= fmt.egp(used) %></b></td>
+          <td style="min-width:140px">
+            <div class="hbar-track"><i style="width:<%= Math.min(u * 100, 100).toFixed(0) %>%;background:<%= u > 1 ? '#b91c1c' : u > 0.8 ? '#d97706' : '#0e7490' %>"></i></div>
+            <small><%= fmt.pct(u) %></small>
+          </td>
+          <td><span class="pill <%= u > 1 ? 'rejected' : u > 0.8 ? 'pending' : 'approved' %>"><%= u > 1 ? 'تعدّى الحد' : u > 0.8 ? 'قريب من الحد' : 'داخل الحد' %></span></td>
+        </tr>
+      <% }) %>
+      <% if (!data.rows.length) { %><tr><td colspan="7" class="empty">مفيش استهلاك في الفترة المختارة</td></tr><% } %>
+    </tbody>
+  </table>
+</section>
+
+<%- include('partials/footer') %>

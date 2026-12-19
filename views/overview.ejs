@@ -1,0 +1,132 @@
+<%- include('partials/header') %>
+<% const t = data.totals; const monthlyBudget = t.budget / Math.max(data.monthsInFilter, 1); %>
+
+<section class="kpis">
+  <div class="kpi">
+    <span class="kpi-label">إجمالي الاستهلاك</span>
+    <b class="kpi-value"><%= fmt.egp(t.billed) %> <small>ج.م</small></b>
+    <span class="kpi-src">مجموع billed_piasters · act_claims</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">الميزانية المخصصة للفترة</span>
+    <b class="kpi-value"><%= fmt.egp(t.budget) %> <small>ج.م</small></b>
+    <span class="kpi-src">act_budgets.allocated_piasters ÷ ١٢ × <%= data.monthsInFilter %> شهر</span>
+  </div>
+  <div class="kpi <%= t.utilization > 1 ? 'bad' : t.utilization > 0.9 ? 'warn' : 'good' %>">
+    <span class="kpi-label">نسبة الاستهلاك من الميزانية</span>
+    <b class="kpi-value"><%= fmt.pct(t.utilization) %></b>
+    <span class="kpi-src">الاستهلاك ÷ الميزانية المخصصة</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">متوسط تكلفة الفرد</span>
+    <b class="kpi-value"><%= fmt.egp(t.costPerMember) %> <small>ج.م</small></b>
+    <span class="kpi-src"><%= fmt.num(t.members) %> مشترك · act_members</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">متوسط قيمة الفاتورة</span>
+    <b class="kpi-value"><%= fmt.egp(t.avgInvoice) %> <small>ج.م</small></b>
+    <span class="kpi-src"><%= fmt.num(t.claims) %> مطالبة في الفترة</span>
+  </div>
+  <div class="kpi <%= t.rejectionRate > 0.05 ? 'warn' : '' %>">
+    <span class="kpi-label">نسبة الرفض</span>
+    <b class="kpi-value"><%= fmt.pct(t.rejectionRate) %></b>
+    <span class="kpi-src"><%= fmt.num(t.rejected) %> مطالبة مرفوضة · status = rejected</span>
+  </div>
+  <div class="kpi">
+    <span class="kpi-label">الاستثناءات خارج اللائحة</span>
+    <b class="kpi-value"><%= fmt.num(t.exceptions) %> <small>حالة</small></b>
+    <span class="kpi-src"><%= fmt.egpShort(t.exceptionsAmount) %> ج.م · act_exceptions</span>
+  </div>
+</section>
+
+<section class="grid2">
+  <div class="card wide">
+    <div class="card-head"><h2>الاستهلاك الشهري مقابل الميزانية</h2><span class="src">act_claims × act_budgets</span></div>
+    <%- charts.line(data.monthlyFull.map((m) => ({ label: m.label, value: m.value })),
+        { secondary: data.monthlyFull.map(() => ({ value: monthlyBudget })), color: '#0e7490' }) %>
+    <p class="caption">الخط المتصل: الاستهلاك الفعلي شهريًا. الخط المتقطع: الميزانية الشهرية المتساوية (<%= fmt.egpShort(monthlyBudget) %> ج.م/شهر).</p>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>داخل القطاع / خارجه</h2><span class="src">act_claims.sector</span></div>
+    <div class="center">
+      <%- charts.donut([
+        { label: 'خارج القطاع (الشبكة)', value: (data.bySector.find(s => s.sector === 'external') || {}).amount || 0, color: '#0e7490' },
+        { label: 'داخل القطاع (مستشفيات وعيادات)', value: (data.bySector.find(s => s.sector === 'internal') || {}).amount || 0, color: '#f59e0b' },
+      ]) %>
+    </div>
+    <table class="mini">
+      <% data.bySector.forEach((s) => { %>
+        <tr><td><%= fmt.SECTOR_AR[s.sector] || s.sector %></td><td><%= fmt.num(s.claims) %> مطالبة</td><td><b><%= fmt.egpShort(s.amount) %></b></td></tr>
+      <% }) %>
+    </table>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>مزمن مقابل حاد</h2><span class="src">act_services.care_type</span></div>
+    <%- charts.stacked([
+      { label: 'مزمن', value: (data.byCare.find(c => c.care_type === 'chronic') || {}).amount || 0, color: '#7c3aed' },
+      { label: 'حاد', value: (data.byCare.find(c => c.care_type === 'acute') || {}).amount || 0, color: '#0e7490' },
+    ]) %>
+    <table class="mini">
+      <% data.byCare.forEach((c) => { %>
+        <tr><td><%= fmt.CARE_AR[c.care_type] || c.care_type %></td><td><%= fmt.num(c.claims) %> مطالبة</td><td><b><%= fmt.egpShort(c.amount) %></b></td></tr>
+      <% }) %>
+    </table>
+  </div>
+</section>
+
+<section class="grid2">
+  <div class="card">
+    <div class="card-head"><h2>أعلى ١٠ موظفين استهلاكًا</h2><span class="src">act_claims × employee_no</span></div>
+    <%- charts.hbars(data.topEmployees.map((e) => ({ label: e.name || e.employee_no, value: e.amount, sub: `${e.contract || ''} · ${fmt.num(e.claims)} مطالبة · ${fmt.num(e.exceptions)} استثناء` }))) %>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>أعلى ١٠ أدوية</h2><span class="src">act_services.category = drug</span></div>
+    <table class="table">
+      <thead><tr><th>الدواء</th><th>مطالبات</th><th>القيمة</th></tr></thead>
+      <tbody>
+        <% data.topDrugs.forEach((d) => { %>
+          <tr><td><%= d.name %></td><td><%= fmt.num(d.claims) %></td><td><b><%= fmt.egpShort(d.amount) %></b></td></tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="grid2">
+  <div class="card">
+    <div class="card-head"><h2>الاستثناءات حسب السبب</h2><span class="src">act_exceptions.reason_code</span></div>
+    <table class="table">
+      <thead><tr><th>السبب</th><th>عدد</th><th>المبلغ</th></tr></thead>
+      <tbody>
+        <% data.exceptionsByReason.forEach((r) => { %>
+          <tr><td><%= r.reason_text %></td><td><%= fmt.num(r.count) %></td><td><b><%= fmt.egpShort(r.amount) %></b></td></tr>
+        <% }) %>
+        <% if (!data.exceptionsByReason.length) { %><tr><td colspan="3" class="empty">مفيش استثناءات في الفترة</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>الميزانية مقابل الفعلي حسب بند الخدمة</h2><span class="src">act_budgets × act_claims</span></div>
+    <table class="table">
+      <thead><tr><th>البند</th><th>المخصص</th><th>الفعلي</th><th>النسبة</th></tr></thead>
+      <tbody>
+        <% const budgetMap = Object.fromEntries(data.budgetByCategory.map((b) => [b.category, Number(b.allocated) / 12 * data.monthsInFilter]));
+           const cats = [...new Set([...data.spendByCategory.map((s) => s.category), ...Object.keys(budgetMap)])];
+           cats.sort((a, b) => ((data.spendByCategory.find((s) => s.category === b) || {}).amount || 0) - ((data.spendByCategory.find((s) => s.category === a) || {}).amount || 0));
+           cats.forEach((cat) => {
+             const alloc = budgetMap[cat] || 0;
+             const actual = Number((data.spendByCategory.find((s) => s.category === cat) || {}).amount || 0);
+             const u = alloc ? actual / alloc : 0; %>
+          <tr>
+            <td><%= fmt.CATEGORY_AR[cat] || cat %></td>
+            <td><%= fmt.egpShort(alloc) %></td>
+            <td><%= fmt.egpShort(actual) %></td>
+            <td class="<%= u > 1 ? 'neg' : u > 0.9 ? 'warn-t' : 'pos' %>"><%= fmt.pct(u) %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<%- include('partials/footer') %>

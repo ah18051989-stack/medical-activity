@@ -1,0 +1,60 @@
+<%- include('partials/header') %>
+<section class="cards3">
+  <% data.rows.forEach((r) => { %>
+    <div class="card dept">
+      <div class="card-head"><h2><%= r.name %></h2><span class="src"><%= fmt.num(r.staff) %> موظف</span></div>
+      <div class="dept-figs">
+        <div><span>حجم الشغل</span><b><%= fmt.num(r.volume) %></b></div>
+        <% if (r.avg_hours) { %><div><span>متوسط زمن الدورة</span><b><%= fmt.hours(r.avg_hours) %></b></div><% } %>
+        <% if (r.within_sla) { %><div><span>الالتزام بالمدة (<%= r.slaLabel %>)</span><b class="<%= r.slaRate >= 0.9 ? 'pos' : r.slaRate >= 0.75 ? 'warn-t' : 'neg' %>"><%= fmt.pct(r.slaRate) %></b></div><% } %>
+        <% if (r.backlog) { %><div><span>متأخر</span><b class="<%= Number(r.backlog) > 0 ? 'neg' : 'pos' %>"><%= fmt.num(r.backlog) %></b></div><% } %>
+        <% if (r.perStaff) { %><div><span>إنتاجية الفرد</span><b><%= fmt.num(r.perStaff, 0) %></b></div><% } %>
+        <% if (r.rejected !== undefined) { %><div><span>مرفوضة</span><b><%= fmt.num(r.rejected) %></b></div><% } %>
+        <% if (r.deductions !== undefined && r.deductions !== null) { %><div><span>خصومات</span><b><%= fmt.egpShort(r.deductions) %></b></div><% } %>
+        <% if (r.exceptions !== undefined) { %><div><span>استثناءات</span><b><%= fmt.num(r.exceptions) %></b></div><% } %>
+        <% if (r.paid !== undefined && r.paid !== null) { %><div><span>مسدد</span><b><%= fmt.egpShort(r.paid) %></b></div><% } %>
+      </div>
+    </div>
+  <% }) %>
+</section>
+
+<section class="grid2">
+  <div class="card">
+    <div class="card-head"><h2>حجم المطالبات شهريًا</h2><span class="src">act_claims.period_month</span></div>
+    <%- charts.bars(data.monthlyThroughput.map((m) => ({ label: fmt.monthName(m.month).slice(0, 4), value: m.claims })), { color: '#0e7490', showValues: true }) %>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>أزمنة الدورة — من فين بتتحسب</h2><span class="src">أعمدة التواريخ في act_claims</span></div>
+    <table class="table mini">
+      <tr><td>إدخال البيانات</td><td>من <span class="mono">entered_at</span> إلى <span class="mono">medical_reviewed_at</span></td></tr>
+      <tr><td>المراجعة الطبية</td><td>من <span class="mono">medical_reviewed_at</span> إلى <span class="mono">financial_reviewed_at</span></td></tr>
+      <tr><td>المراجعة المالية والتسويات</td><td>من <span class="mono">financial_reviewed_at</span> إلى <span class="mono">settled_at</span></td></tr>
+      <tr><td>السداد</td><td>من <span class="mono">financial_reviewed_at</span> إلى <span class="mono">settled_at</span> + paid_piasters</td></tr>
+      <tr><td>مكافحة سوء الاستخدام</td><td>مرفوضات + استثناءات + خصومات</td></tr>
+    </table>
+    <p class="caption">نفس الأعمدة موجودة في منصة الرعاية على مستوى الباتش (procedural / medical / financial review) — الربط بيتم على كود المطالبة.</p>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>إنتاجية الموظفين</h2><span class="src">act_staff × الملفات اللي كل واحد اشتغل عليها</span></div>
+  <table class="table dense">
+    <thead><tr><th>الموظف</th><th>الإدارة</th><th>إدخال</th><th>مراجعة طبية</th><th>مراجعة مالية</th><th>سداد</th><th>الإجمالي</th></tr></thead>
+    <tbody>
+      <% const deptAr = { data_entry: 'إدخال البيانات', medical_review: 'المراجعة الطبية', financial_review: 'المراجعة المالية', payment: 'السداد', antifraud: 'مكافحة سوء الاستخدام' };
+         data.byStaff.forEach((s) => { const tot = Number(s.entered) + Number(s.medical) + Number(s.financial) + Number(s.settled); %>
+        <tr>
+          <td><b><%= s.name %></b></td>
+          <td><%= deptAr[s.department] || s.department %></td>
+          <td><%= fmt.num(s.entered) %></td>
+          <td><%= fmt.num(s.medical) %></td>
+          <td><%= fmt.num(s.financial) %></td>
+          <td><%= fmt.num(s.settled) %></td>
+          <td><b><%= fmt.num(tot) %></b></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+</section>
+
+<%- include('partials/footer') %>

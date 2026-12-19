@@ -1,0 +1,45 @@
+<%- include('partials/header') %>
+<% const totalAlloc = data.rows.reduce((s, r) => s + r.allocated, 0); const totalActual = data.rows.reduce((s, r) => s + r.actual, 0); %>
+
+<section class="kpis">
+  <div class="kpi"><span class="kpi-label">المخصص للفترة</span><b class="kpi-value"><%= fmt.egp(totalAlloc) %> <small>ج.م</small></b><span class="kpi-src">act_budgets ÷ ١٢ × <%= data.monthsInFilter %> شهر</span></div>
+  <div class="kpi"><span class="kpi-label">الفعلي</span><b class="kpi-value"><%= fmt.egp(totalActual) %> <small>ج.م</small></b><span class="kpi-src">act_claims.billed_piasters</span></div>
+  <div class="kpi <%= totalActual > totalAlloc ? 'bad' : 'good' %>"><span class="kpi-label">الفرق</span><b class="kpi-value"><%= fmt.egp(totalAlloc - totalActual) %> <small>ج.م</small></b><span class="kpi-src">المخصص − الفعلي</span></div>
+  <div class="kpi"><span class="kpi-label">المتوقع لآخر مدة الوثيقة</span><b class="kpi-value"><%= fmt.egp(data.rows.reduce((s, r) => s + r.projection, 0)) %> <small>ج.م</small></b><span class="kpi-src">بمعدل الاستهلاك الحالي × شهور الوثيقة</span></div>
+</section>
+
+<% data.rows.forEach((r) => { %>
+  <section class="card">
+    <div class="card-head">
+      <h2><%= r.contract.name %> <small class="muted">· <%= r.contract.region %> · <%= r.contract.administrator %> · <%= fmt.dateAr(r.contract.period_start) %> → <%= fmt.dateAr(r.contract.period_end) %></small></h2>
+      <span class="src">ميزانية العقد السنوية: <%= fmt.egpShort(r.budgetYear) %> ج.م</span>
+    </div>
+    <div class="contract-bar">
+      <div class="contract-fig"><span>الفعلي</span><b><%= fmt.egpShort(r.actual) %></b></div>
+      <div class="contract-fig"><span>المخصص للفترة</span><b><%= fmt.egpShort(r.allocated) %></b></div>
+      <div class="contract-fig"><span>النسبة</span><b class="<%= r.utilization > 1 ? 'neg' : 'pos' %>"><%= fmt.pct(r.utilization) %></b></div>
+      <div class="contract-fig"><span>المتوقع لآخر المدة</span><b><%= fmt.egpShort(r.projection) %></b></div>
+    </div>
+    <table class="table">
+      <thead><tr><th>بند الخدمة</th><th>المخصص للفترة</th><th>الفعلي</th><th>النسبة</th><th>الفرق</th><th>المتوقع لآخر المدة</th><th>مطالبات</th></tr></thead>
+      <tbody>
+        <% r.categories.forEach((c) => { %>
+          <tr>
+            <td><%= fmt.CATEGORY_AR[c.category] || c.category %></td>
+            <td><%= fmt.egp(c.allocated) %></td>
+            <td><b><%= fmt.egp(c.actual) %></b></td>
+            <td class="<%= c.utilization > 1 ? 'neg' : c.utilization > 0.9 ? 'warn-t' : 'pos' %>"><%= fmt.pct(c.utilization) %></td>
+            <td class="<%= c.variance < 0 ? 'neg' : '' %>"><%= fmt.egp(c.variance) %></td>
+            <td><%= fmt.egp(c.projection) %></td>
+            <td><%= fmt.num(c.claims) %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+      <tfoot><tr><th>الإجمالي</th><th><%= fmt.egp(r.allocated) %></th><th><%= fmt.egp(r.actual) %></th><th><%= fmt.pct(r.utilization) %></th><th><%= fmt.egp(r.variance) %></th><th><%= fmt.egp(r.projection) %></th><th></th></tr></tfoot>
+    </table>
+  </section>
+<% }) %>
+
+<p class="caption">المخصص للفترة = ميزانية البند السنوية ÷ ١٢ × عدد شهور الفترة المختارة. المتوقع لآخر المدة = معدل الاستهلاك الشهري × عدد شهور مدة الوثيقة (مش السنة الميلادية) — عشان كده وثيقة الدلتا (مايو–أبريل) بتختلف عن القاهرة والصعيد (يوليو–يونيو).</p>
+
+<%- include('partials/footer') %>

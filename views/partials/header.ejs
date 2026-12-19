@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title %> — منصة إدارة النشاط الطبي</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<aside class="sidebar">
+  <div class="brand">
+    <span class="logo">ن</span>
+    <div><b>إدارة النشاط الطبي</b><small>الخدمة الطبية الذاتية — علاج العاملين</small></div>
+  </div>
+  <nav>
+    <% nav.forEach((item) => { %>
+      <a href="<%= item.href %><%= f.contractId ? '?contract=' + f.contractId : '' %>" class="<%= path === item.href ? 'active' : '' %>">
+        <span class="ico"><%= item.icon %></span><%= item.label %>
+      </a>
+    <% }) %>
+  </nav>
+  <div class="side-foot">
+    <% if (meta.demo) { %><span class="badge demo">بيانات تجريبية</span><% } %>
+    <small>حتى <%= fmt.dateAr(meta.as_of) %> · v<%= config.version %></small>
+  </div>
+</aside>
+<main>
+  <header class="topbar">
+    <div>
+      <h1><%= title %></h1>
+      <p class="sub">الفترة: <%= fmt.dateAr(f.from + '-01') %> → <%= fmt.dateAr(f.to + '-01') %><%= f.contractId ? ' · ' + (f.contracts.find(c => c.id === f.contractId) || {}).name : ' · كل العقود' %></p>
+    </div>
+    <form class="filters" method="get" action="<%= path %>">
+      <label>العقد
+        <select name="contract">
+          <option value="">كل العقود</option>
+          <% f.contracts.forEach((c) => { %>
+            <option value="<%= c.id %>" <%= f.contractId === c.id ? 'selected' : '' %>><%= c.name %></option>
+          <% }) %>
+        </select>
+      </label>
+      <label>من <input type="month" name="from" value="<%= f.from %>" min="2026-01" max="2026-12"></label>
+      <label>إلى <input type="month" name="to" value="<%= f.to %>" min="2026-01" max="2026-12"></label>
+      <button type="submit">تطبيق</button>
+      <% if (f.contractId || query.from || query.to) { %><a class="clear" href="<%= path %>">مسح</a><% } %>
+    </form>
+  </header>
+  <% if (meta.demo) { %>
+    <div class="notice">
+      الأرقام المعروضة <b>تجريبية</b> (بيانات مولّدة للعرض). أول ما تتبعت ملفات NiceDeer وMedright والميزانية والمزايا، الاستيراد بيستبدلها بالحقيقية — راجع صفحة <a href="/sources">مصادر الأرقام</a>.
+    </div>
+  <% } %>

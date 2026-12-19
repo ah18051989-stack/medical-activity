@@ -1,0 +1,39 @@
+<%- include('partials/header') %>
+<% const total = data.rows.reduce((s, r) => s + Number(r.amount), 0); %>
+
+<section class="kpis">
+  <div class="kpi"><span class="kpi-label">إجمالي استهلاك أعلى ١٠٠ موظف</span><b class="kpi-value"><%= fmt.egpShort(total) %></b><span class="kpi-src">مجموع act_claims.billed_piasters</span></div>
+  <div class="kpi"><span class="kpi-label">أعلى موظف</span><b class="kpi-value"><%= data.rows[0] ? fmt.egpShort(data.rows[0].amount) : '—' %></b><span class="kpi-src"><%= data.rows[0] ? data.rows[0].name : '' %></span></div>
+  <div class="kpi"><span class="kpi-label">متوسط الاستهلاك للفرد (في القائمة)</span><b class="kpi-value"><%= data.rows.length ? fmt.egpShort(total / data.rows.length) : '—' %></b><span class="kpi-src">الإجمالي ÷ عددهم</span></div>
+</section>
+
+<section class="grid2">
+  <div class="card wide">
+    <div class="card-head"><h2>أعلى ١٠٠ موظف استهلاكًا</h2><span class="src">act_claims × employee_no</span></div>
+    <table class="table dense">
+      <thead><tr><th>#</th><th>الموظف</th><th>الرقم الوظيفي</th><th>العقد</th><th>القيمة</th><th>مطالبات</th><th>مزمن</th><th>داخل القطاع</th><th>استثناءات</th><th>آخر خدمة</th></tr></thead>
+      <tbody>
+        <% data.rows.forEach((r, i) => { %>
+          <tr>
+            <td><%= i + 1 %></td>
+            <td><b><%= r.name %></b></td>
+            <td class="mono">#<%= r.employee_no %></td>
+            <td><%= r.contract_name || '—' %><%= Number(r.contracts) > 1 ? ' +' + (Number(r.contracts) - 1) : '' %></td>
+            <td><b><%= fmt.egp(r.amount) %></b></td>
+            <td><%= fmt.num(r.claims) %></td>
+            <td><%= fmt.egpShort(r.chronic_amount) %></td>
+            <td><%= fmt.egpShort(r.internal_amount) %></td>
+            <td><%= fmt.num(r.exceptions) %></td>
+            <td><%= fmt.dateAr(r.last_service) %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>توزيع استهلاكهم على بنود الخدمة</h2><span class="src">act_services.category</span></div>
+    <%- charts.hbars(data.detail.map((d) => ({ label: fmt.CATEGORY_AR[d.category] || d.category, value: d.amount })), { color: '#7c3aed' }) %>
+  </div>
+</section>
+
+<%- include('partials/footer') %>
