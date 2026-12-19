@@ -7,7 +7,8 @@ import { readSheet, buildColumnMap, importSheet } from '../src/lib/medright-impo
 
 const HEADERS = [
   'Employee ID', 'Member Name', 'Provider Name', 'Service Name', 'Service Date', 'Requested', 'Discount',
-  'Insurance Share', 'Insured Share', 'Deductible', 'Diagnosis Is Chronic', 'Diagnosis Is Preexisting',
+  'Insurance Share', 'Insured Share', 'Deductible', 'Chronic Form ID', 'Diagnosis Is Chronic', 'Diagnosis Is Preexisting',
+  'Approval ID', 'Approval Status', 'Claim Type', 'Prescription ID', 'Prescription Code',
   'Detail Service Rejection Reason', 'Coverage Plan', 'Program Type', 'Approval Type', 'Recovery Type',
   'Exception Amount', 'Fund Type', 'Fund Name',
 ];
@@ -15,7 +16,9 @@ const HEADERS = [
 const row = (over = {}) => ({
   'Employee ID': '100555', 'Member Name': 'سامي فؤاد', 'Provider Name': 'مستشفى النيل التخصصي',
   'Service Name': 'أشعة مقطعية', 'Service Date': '2026-07-14', Requested: 1000, Discount: 100,
-  'Insurance Share': 750, 'Insured Share': 150, Deductible: 150, 'Diagnosis Is Chronic': 'No',
+  'Insurance Share': 750, 'Insured Share': 150, Deductible: 150, 'Chronic Form ID': '-', 'Diagnosis Is Chronic': 'No',
+  'Approval ID': 'AP-9001', 'Approval Status': 'Approved', 'Claim Type': 'Radiology',
+  'Prescription ID': 'RX-1', 'Prescription Code': 'RXC-1',
   'Diagnosis Is Preexisting': 'No', 'Detail Service Rejection Reason': '', 'Coverage Plan': 'B Without Optical',
   'Program Type': 'Case Management', 'Approval Type': 'Regular', 'Recovery Type': '', 'Exception Amount': 0,
   'Fund Type': '', 'Fund Name': '', ...over,
@@ -45,7 +48,7 @@ test('المعادلة: المطلوب = الخصم + نصيب التأمين + 
   q.run(db, "INSERT INTO act_contracts (code, name, region, period_start, period_end) VALUES ('CAIRO','وثيقة القاهرة','القاهرة','2026-07-01','2027-06-30')");
   const path = makeFile([
     row(),
-    row({ 'Employee ID': '100556', 'Insurance Share': 500, Discount: 50, 'Insured Share': 100, Requested: 650, 'Diagnosis Is Chronic': 'Yes' }),
+    row({ 'Employee ID': '100556', 'Insurance Share': 500, Discount: 50, 'Insured Share': 100, Requested: 650, 'Chronic Form ID': '778812' }),
     row({ 'Employee ID': '100557', 'Provider Name': 'NO PROVIDER', 'Insurance Share': 900, Requested: 900 }),
     row({ 'Employee ID': '100558', 'Exception Amount': 250, 'Provider Name': 'مستشفى الشفاء' }),
   ]);

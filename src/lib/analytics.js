@@ -1,6 +1,8 @@
 // كل استعلامات التحليل في مكان واحد. كل دالة بترجّع أرقام جاهزة للعرض + مصدرها.
 // الفلاتر: from / to (شهر بصيغة YYYY-MM) و contractId.
 
+import { serviceGroupAr } from './service-names.js';
+
 export const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
 export function monthRange(f) {
@@ -220,7 +222,13 @@ export function sectorAnalysis(db, q, f) {
     FROM act_claims c JOIN act_providers p ON p.id = c.provider_id
     WHERE ${wAll.sql}
     GROUP BY p.id, p.name, p.class, p.type, p.is_client ORDER BY amount DESC LIMIT 20`, ...wAll.params);
-  return { matrix, monthly, byCategory, providers };
+  // البُعد الموحّد: نوع الخدمة (Claim Type في Medright، وأسماء NiceDeer مترجمة لنفس الأسماء)
+  const byServiceGroup = q.all(db, `SELECT c.service_group, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims,
+      SUM(CASE WHEN c.care_type = 'chronic' THEN c.billed_piasters ELSE 0 END) AS chronic_amount
+    FROM act_claims c WHERE ${wAll.sql} AND c.bucket NOT IN ('gov_savings','factory_savings')
+    GROUP BY c.service_group ORDER BY amount DESC`, ...wAll.params)
+    .map((r) => ({ ...r, label: serviceGroupAr(r.service_group) }));
+  return { matrix, monthly, byCategory, providers, byServiceGroup };
 }
 
 // ===== ٤) الاستثناءات =====

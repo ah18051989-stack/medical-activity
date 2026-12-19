@@ -46,7 +46,7 @@ const html = `<!doctype html>
   .use.ignored { color: #94a3b8; }
   .use.pass { color: #b45309; }
   .use.used { color: #047857; font-weight: 600; }
-  .note { margin-top: 10px; font-size: 10px; color: #475569; background: #f1f7f9; border: 1px solid #dbe7ee; padding: 8px 10px; border-radius: 6px; line-height: 1.7; }
+  .note { break-inside: avoid; page-break-inside: avoid; margin-top: 10px; font-size: 10px; color: #475569; background: #f1f7f9; border: 1px solid #dbe7ee; padding: 8px 10px; border-radius: 6px; line-height: 1.7; }
 </style></head>
 <body>
 <h1>قاموس أعمدة تقرير Medright</h1>
@@ -63,6 +63,13 @@ const html = `<!doctype html>
   <tbody>${rows}</tbody>
 </table>
 <div class="note">
+  <b>معاني الأعمدة اللي اتأكدت من شرحك:</b><br>
+  • <b>Approval ID</b> = رقم الموافقة. <b>Approval Status</b> = حالة الموافقة عند Medright، وهي اللي بتحدد مقبولة ولا مرفوضة في المنصة.<br>
+  • <b>Approval Type</b> = مكان إنشاء الموافقة (تطبيق Medright، مقدم الخدمة، وغيره) — مش نوع الموافقة.<br>
+  • <b>Program Type</b> = برنامج أ / ب / ج اللي المشترك تابع له.<br>
+  • <b>Claim Type</b> = نوع الخدمة، وهو البُعد الموحّد اللي كل التقارير بتتجمع عليه. اسم خدمة NiceDeer بيترجم لنفس الاسم: Medication ← أدوية، وهكذا لكل الأسماء (قاموس واحد في المنصة).<br>
+  • <b>Chronic Form ID</b> = علم المزمن: شرطة = مش مزمن، رقم = مزمن. عمود Diagnosis Is Chronic بيتنقل للتدقيق بس ومش هو اللي بيحدد.<br>
+  • <b>Prescription ID / Prescription Code</b> = كود الزيارة الإلكتروني؛ لسه مش لكل خدمة، وبيتنقل للتدقيق ومش مفتاح.<br>
   <b>القواعد المتأكدة على العيّنة:</b><br>
   ١) المطلوب = الخصم + نصيب التأمين + نصيب المشترك. المعادلة مطابقة على كل الصفوف.<br>
   ٢) الاستهلاك = نصيب التأمين (Insurance Share). DEDUCTIBLE مكرر لنصيب المشترك، مش بنجمعه تاني.<br>
@@ -71,6 +78,7 @@ const html = `<!doctype html>
   ٥) التصنيف (قطاع طبي / خارج الشبكة / تأمين صحي / عيادات مصانع) بيتم جوه المنصة في جدول تصنيف المقدمين، مش من الفايل.<br>
   <b>محتاج تأكيد:</b><br>
   ١) هل صفوف NO PROVIDER تتأكد كموافقات معلقة (زي NiceDeer)؟<br>
+  ١ب) قاموس أسماء الخدمات: عايز أشوفه كملف مراجعة (NiceDeer ← Medright Claim Type) قبل ما يبقى هو المرجع في كل الشاشات؟<br>
   ٢) الاستثناءات بمبلغ (٢٠ صف في العيّنة): هل تتحول لسجل استثناء في شاشة الاستثناءات بنفس السبب، ولا تفضل معلومة على المطالبة بس؟<br>
   ٣) نوع البرنامج (Case Management / Closed Package / Patient Support): عايزه يظهر كفلتر في شاشة الأداء ولا لأ؟
 </div>

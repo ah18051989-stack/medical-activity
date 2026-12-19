@@ -110,6 +110,9 @@ const COLUMN_UPGRADES = [
   ['act_claims', 'exception_amount_piasters', 'INTEGER'],
   ['act_claims', 'fund_type', 'TEXT'],
   ['act_claims', 'fund_name', 'TEXT'],
+  ['act_claims', 'prescription_id', 'TEXT'],
+  ['act_claims', 'prescription_code', 'TEXT'],
+  ['act_claims', 'service_group', 'TEXT'],
 ];
 
 export function migrate(db, schemaPath = path.join(here, 'schema.sql')) {

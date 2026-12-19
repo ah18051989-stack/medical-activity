@@ -56,6 +56,26 @@
 </section>
 
 <section class="card">
+  <div class="card-head"><h2>الاستهلاك حسب نوع الخدمة الموحّد</h2><span class="src">act_claims.service_group — بُعد واحد للمصدرين</span></div>
+  <table class="table">
+    <thead><tr><th>نوع الخدمة</th><th>مطالبات</th><th>القيمة</th><th>النسبة من الاستهلاك</th><th>منها مزمن</th></tr></thead>
+    <tbody>
+      <% const sgTotal = (data.byServiceGroup || []).reduce((s, r) => s + Number(r.amount), 0); %>
+      <% (data.byServiceGroup || []).forEach((r) => { %>
+        <tr>
+          <td><b><%= r.label %></b></td>
+          <td><%= fmt.num(r.claims) %></td>
+          <td><b><%= fmt.egpShort(r.amount) %></b></td>
+          <td><%= fmt.pct(Number(r.amount) / (sgTotal || 1)) %></td>
+          <td><%= fmt.egpShort(r.chronic_amount) %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+  <p class="caption">نوع الخدمة بيتوحد من المصدرين: «Claim Type» في Medright، واسم الخدمة في NiceDeer بيترجم لنفس الاسم (مثال: Medication ← أدوية).</p>
+</section>
+
+<section class="card">
   <div class="card-head"><h2>أعلى ٢٠ مقدم خدمة بالتصنيف</h2><span class="src">act_claims × act_providers.class</span></div>
   <table class="table">
     <thead><tr><th>مقدم الخدمة</th><th>التصنيف</th><th>النوع</th><th>عميل مؤمّن عليه</th><th>مطالبات</th><th>القيمة</th><th>متوسط الفاتورة</th></tr></thead>

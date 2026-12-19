@@ -3,6 +3,7 @@
 import XLSX from 'xlsx';
 import { q } from '../db/index.js';
 import { NICEDEER_COLUMNS, columnFor, normalizeHeader } from './nicedeer-columns.js';
+import { canonicalService } from './service-names.js';
 import { bucketForClass } from './buckets.js';
 
 const n = (x) => Number(String(x ?? '').toString().replace(/[^0-9.\-]/g, '') || 0);
@@ -216,6 +217,7 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
     const member = getMember(card, clean(get('member_name')), row);
     const provider = getProvider(row);
     const service = getService(row);
+    const serviceGroup = canonicalService(clean(get('service_type')) || clean(get('act_name')));
     const discount = money(get('discount'));
     const patientShare = money(get('patient_share')) || money(get('member_share'));
     const debit = money(get('debit_value'));
@@ -250,8 +252,8 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
        form_id, approval_no, visit_no, batch_no, claim_type, service_status, service_type, act_name, drug_category, icd_code, diagnosis_text,
        comments, provider_ext_id, provider_type, company_name, plan_name, cost_center, relation_name, member_id_ext, dob, age, quantity,
        discount_piasters, ins_amount_piasters, client_share_piasters, member_share_piasters, debit_value_piasters,
-       receiving_date, eff_date, cancel_date, is_exception_fund, is_from_pef, nd_claim_id, debit_memo, raw, claimed_piasters, pending_approval)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       receiving_date, eff_date, cancel_date, is_exception_fund, is_from_pef, nd_claim_id, debit_memo, raw, claimed_piasters, pending_approval, service_group)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       claimNo, sourceSystem, importId, card, clean(get('member_name')) || card, contract.id, providerId, clean(get('provider_name')) || null,
       service.id, clean(get('act_name')) || clean(get('service_type')) || null, date, y, mo,
       due, due, patientShare, Math.max(due - debit, 0), discount,
@@ -269,7 +271,7 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
       discount, ins, money(get('client_share')), money(get('member_share')), debit,
       parseDate(get('receiving_date')), parseDate(get('eff_date')), parseDate(get('cancel_date')),
       clean(get('is_exception_fund')) || null, clean(get('is_from_pef')) || null, clean(get('nd_claim_id')) || null,
-      clean(get('debit_memo')) || null, JSON.stringify(row), claimed, provider.pending ? 1 : 0);
+      clean(get('debit_memo')) || null, JSON.stringify(row), claimed, provider.pending ? 1 : 0, serviceGroup.code);
     stats.inserted += 1;
     if (status === 'rejected') stats.rejected += 1;
     if (isException) stats.exceptions += 1;

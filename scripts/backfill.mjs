@@ -5,6 +5,7 @@
 //        (٢) تحديث «حتى تاريخ» لآخر خدمة مسجلة، (٣) تقرير اتساق يطبع الفروق.
 import { config } from '../src/config.js';
 import { openDb, migrate, q, tx } from '../src/db/index.js';
+import { canonicalService } from '../src/lib/service-names.js';
 
 const db = openDb(config.dbPath);
 migrate(db);
@@ -37,6 +38,20 @@ const out = tx(db, () => {
       '2026-12-15T10:00:00Z', 'إعادة حساب تلقائية بعد تحديث البيانات');
   }
   report.overLimitExceptions = { before, after: over.length };
+
+  // (١ب) نوع الخدمة الموحّد: بنعيد حسابه لكل الصفوف من اسم الخدمة (Medright Claim Type / اسم NiceDeer)
+  let groupFilled = 0;
+  const rowsForGroup = q.all(db, `SELECT c.id, COALESCE(s.name, c.service_name_raw) AS nm
+    FROM act_claims c LEFT JOIN act_services s ON s.id = c.service_id`);
+  for (const r of rowsForGroup) {
+    const g = canonicalService(r.nm);
+    const cur = q.get(db, 'SELECT service_group FROM act_claims WHERE id = ?', r.id);
+    if (!cur || cur.service_group !== g.code) {
+      q.run(db, 'UPDATE act_claims SET service_group = ? WHERE id = ?', g.code, r.id);
+      groupFilled += 1;
+    }
+  }
+  report.serviceGroupBackfilled = groupFilled;
 
   // (٢) «حتى تاريخ» = آخر خدمة مسجلة
   const last = q.get(db, 'SELECT MAX(service_date) AS d FROM act_claims');

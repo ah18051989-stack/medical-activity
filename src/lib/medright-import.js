@@ -5,11 +5,18 @@
 import XLSX from 'xlsx';
 import { q } from '../db/index.js';
 import { MEDRIGHT_COLUMNS, columnFor, normalizeHeader, PENDING_PROVIDER_NAMES } from './medright-columns.js';
+import { canonicalService } from './service-names.js';
 
 const n = (x) => Number(String(x ?? '').toString().replace(/[^0-9.\-]/g, '') || 0);
 const money = (x) => Math.round(n(x) * 100);
 const clean = (x) => String(x ?? '').trim();
 const yes = (x) => /^(yes|y|true|1|نعم)$/i.test(clean(x));
+// علم المزمن في Medright = Chronic Form ID: شرطة أو فاضي = مش مزمن، أي رقم = مزمن
+export const isChronicForm = (v) => {
+  const s = clean(v);
+  if (!s || /^[-—–_.]+$/.test(s) || /^(no|false|0)$/i.test(s)) return false;
+  return /\d/.test(s) || yes(s);
+};
 
 export function parseDate(v) {
   if (v == null || v === '') return null;
@@ -143,10 +150,13 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
     const isPending = !providerName || PENDING_PROVIDER_NAMES.includes(providerName.toUpperCase());
     const provider = isPending ? { id: null, class: null } : getProvider(providerName);
     const member = getMember(card, clean(get('member_name')), get);
-    const service = getService(clean(get('service_type')));
-    const chronic = yes(get('chronic_flag'));
+    const chronic = isChronicForm(get('chronic_flag'));
+    const approvalStatus = clean(get('approval_status'));
+    const serviceGroup = canonicalService(clean(get('service_group')) || clean(get('service_type')));
+    const service = getService(serviceGroup.ar);
     const exceptionAmount = money(get('exception_amount'));
-    const rejected = /reject/i.test(clean(get('rejection_reason')));
+    // مرفوضة لو Approval Status بيقول كده، أو فيه سبب رفض على البند
+    const rejected = /reject|مرفوض|رفض/i.test(approvalStatus) || /reject/i.test(clean(get('rejection_reason')));
     const [y, mo] = date.split('-').map(Number);
 
     // مفيش وفورات في Medright: التصنيف بيحدد القطاع بس، والاستهلاك دايمًا Insurance Share
@@ -164,8 +174,9 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
        service_date, period_year, period_month, billed_piasters, approved_piasters, patient_share_piasters, paid_piasters, deduction_piasters,
        status, sector, bucket, care_type, exception_reason, rejection_reason, form_id, plan_name, claim_type, service_type,
        diagnosis_text, comments, claimed_piasters, discount_piasters, pending_approval,
-       preexisting, program_type, approval_type, recovery_type, exception_amount_piasters, fund_type, fund_name, raw)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       preexisting, program_type, approval_type, recovery_type, exception_amount_piasters, fund_type, fund_name,
+       service_group, prescription_id, prescription_code, approval_no, service_status, raw)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       claimNo, sourceSystem, importId, card, clean(get('member_name')) || card, contract.id, provider.id, providerName || null,
       service.id, clean(get('service_type')) || null, date, y, mo,
       billed, billed, insuredShare, billed, discount,
@@ -177,6 +188,8 @@ export function importSheet(db, sheet, { map, contractCode = 'CAIRO', filename =
       null, null, requested, discount, isPending ? 1 : 0,
       yes(get('preexisting')) ? 1 : 0, clean(get('program_type')) || null, clean(get('approval_type')) || null,
       clean(get('recovery_type')) || null, exceptionAmount, clean(get('fund_type')) || null, clean(get('fund_name')) || null,
+      serviceGroup.code, clean(get('prescription_id')) || null, clean(get('prescription_code')) || null,
+      clean(get('approval_no')) || null, approvalStatus || null,
       JSON.stringify(row));
 
     stats.inserted += 1;
