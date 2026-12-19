@@ -10,7 +10,7 @@
   <div class="kpi">
     <span class="kpi-label">الميزانية المخصصة للفترة</span>
     <b class="kpi-value"><%= fmt.egp(t.budget) %> <small>ج.م</small></b>
-    <span class="kpi-src">act_budgets.allocated_piasters ÷ ١٢ × <%= data.monthsInFilter %> شهر</span>
+    <span class="kpi-src">act_budget_months · <%= data.monthsInFilter %> شهر</span>
   </div>
   <div class="kpi <%= t.utilization > 1 ? 'bad' : t.utilization > 0.9 ? 'warn' : 'good' %>">
     <span class="kpi-label">نسبة الاستهلاك من الميزانية</span>
@@ -56,7 +56,7 @@
 
 <section class="grid2">
   <div class="card wide">
-    <div class="card-head"><h2>الاستهلاك الشهري مقابل الميزانية</h2><span class="src">act_claims × act_budgets</span></div>
+    <div class="card-head"><h2>الاستهلاك الشهري مقابل الميزانية</h2><span class="src">act_claims × act_budget_months</span></div>
     <%- charts.line(data.monthlyFull.map((m) => ({ label: m.label, value: m.value })),
         { secondary: data.monthlyFull.map(() => ({ value: monthlyBudget })), color: '#0e7490' }) %>
     <p class="caption">الخط المتصل: الاستهلاك الفعلي شهريًا. الخط المتقطع: الميزانية الشهرية المتساوية (<%= fmt.egpShort(monthlyBudget) %> ج.م/شهر).</p>
@@ -123,7 +123,7 @@
     </table>
   </div>
   <div class="card">
-    <div class="card-head"><h2>الميزانية مقابل الفعلي حسب بند الخدمة</h2><span class="src">act_budgets × act_claims</span></div>
+    <div class="card-head"><h2>الميزانية مقابل الفعلي حسب بند الخدمة</h2><span class="src">act_budget_split × act_budget_months × act_claims</span></div>
     <table class="table">
       <thead><tr><th>البند</th><th>المخصص</th><th>الفعلي</th><th>النسبة</th></tr></thead>
       <tbody>

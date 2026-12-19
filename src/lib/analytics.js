@@ -321,6 +321,13 @@ export function sectorAnalysis(db, q, f) {
     FROM act_claims c WHERE ${wAll.sql} GROUP BY c.period_month, c.bucket ORDER BY c.period_month`, ...wAll.params);
   const byCategory = q.all(db, `SELECT s.category, c.bucket, SUM(c.billed_piasters) AS amount
     FROM act_claims c JOIN act_services s ON s.id = c.service_id WHERE ${wAll.sql} GROUP BY s.category, c.bucket`, ...wAll.params);
+  // الوفورات بتتقاس بالـins_amount زي اللوحة بالظبط، مش بالـbilled (اللي بيكون صفر في صفوف التأمين الحكومي)
+  const savingsRows = q.all(db, `SELECT c.bucket, COALESCE(SUM(c.ins_amount_piasters), 0) AS amount, COUNT(*) AS claims
+    FROM act_claims c WHERE ${wAll.sql} AND c.bucket IN ('gov_savings','factory_savings') GROUP BY c.bucket`, ...wAll.params);
+  const savings = {
+    gov: Number((savingsRows.find((r) => r.bucket === 'gov_savings') || {}).amount || 0),
+    factory: Number((savingsRows.find((r) => r.bucket === 'factory_savings') || {}).amount || 0),
+  };
   const providers = q.all(db, `SELECT p.id, p.name, p.class, p.type, p.is_client, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims,
       AVG(c.billed_piasters) AS avg_invoice
     FROM act_claims c JOIN act_providers p ON p.id = c.provider_id
@@ -332,7 +339,7 @@ export function sectorAnalysis(db, q, f) {
     FROM act_claims c WHERE ${wAll.sql} AND c.bucket NOT IN ('gov_savings','factory_savings')
     GROUP BY c.service_group ORDER BY amount DESC`, ...wAll.params)
     .map((r) => ({ ...r, label: serviceGroupAr(r.service_group) }));
-  return { matrix, monthly, byCategory, providers, byServiceGroup };
+  return { matrix, monthly, byCategory, providers, byServiceGroup, savings };
 }
 
 // ===== ٤) الاستثناءات =====
@@ -374,12 +381,12 @@ export function limits(db, q, f) {
     ORDER BY l.name`);
 
   const rows = q.all(db, `SELECT m.employee_no, MAX(m.full_name) AS name, COUNT(DISTINCT m.contract_id) AS contracts,
-      MAX(l.name) AS program_name, MAX(pl.max_limit_piasters) AS limit_amount,
+      MAX(l.name) AS program_name, MAX(COALESCE(pl.max_limit_piasters, m.limit_all_services)) AS limit_amount,
       COALESCE(SUM(x.spent), 0) AS spent
     FROM act_members m
-    JOIN act_program_limits pl ON pl.program_id = m.program_id
+    LEFT JOIN act_program_limits pl ON pl.program_id = m.program_id
       AND (pl.contract_id IS NULL OR pl.contract_id = m.contract_id)
-    JOIN act_lookups l ON l.id = pl.program_id
+    LEFT JOIN act_lookups l ON l.id = pl.program_id
     LEFT JOIN (
       SELECT c.employee_no, c.contract_id, SUM(c.billed_piasters) AS spent
       FROM act_claims c
@@ -388,8 +395,8 @@ export function limits(db, q, f) {
     ) x ON x.employee_no = m.employee_no AND x.contract_id = m.contract_id
     WHERE m.relation = 'employee' ${contractFilter}
     GROUP BY m.employee_no
-    HAVING COALESCE(SUM(x.spent), 0) > 0
-    ORDER BY (COALESCE(SUM(x.spent), 0) * 1.0 / NULLIF(MAX(pl.max_limit_piasters), 0)) DESC`, asof, ...params);
+    HAVING COALESCE(SUM(x.spent), 0) > 0 AND MAX(COALESCE(pl.max_limit_piasters, m.limit_all_services)) IS NOT NULL
+    ORDER BY (COALESCE(SUM(x.spent), 0) * 1.0 / NULLIF(MAX(COALESCE(pl.max_limit_piasters, m.limit_all_services)), 0)) DESC`, asof, ...params);
 
   const over = rows.filter((r) => n(r.spent) > n(r.limit_amount));
   const near = rows.filter((r) => n(r.spent) <= n(r.limit_amount) && n(r.spent) / Math.max(1, n(r.limit_amount)) >= 0.8);

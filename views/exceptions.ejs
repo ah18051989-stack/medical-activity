@@ -1,54 +1,10 @@
 <%- include('partials/header') %>
 <% const totalCount = data.byReason.reduce((s, r) => s + Number(r.count), 0); const totalAmount = data.byReason.reduce((s, r) => s + Number(r.amount), 0); %>
 
+<% if (totalCount === 0) { %>
+  <div class="notice">
+    <b>الصفر هنا معناه «مافيش استثناءات مسجلة»، مش «مافيش تجاوزات».</b> جدول الاستثناءات بيتعبى من حدود البرامج، وملف الحدود لسه ما اتحملش،
+    فمفيش قاعدة تتقارن بيها المطالبات. أول ما الحدود تتحمل، الاستثناءات بتتحسب وتظهر هنا وفي اللوحة.
+  </div>
+<% } %>
 <section class="kpis">
-  <div class="kpi"><span class="kpi-label">عدد الاستثناءات</span><b class="kpi-value"><%= fmt.num(totalCount) %></b><span class="kpi-src">act_exceptions</span></div>
-  <div class="kpi"><span class="kpi-label">قيمتها</span><b class="kpi-value"><%= fmt.egpShort(totalAmount) %></b><span class="kpi-src">مجموع amount_piasters</span></div>
-  <% data.byReason.slice(0, 3).forEach((r) => { %>
-    <div class="kpi"><span class="kpi-label"><%= r.reason_text %></span><b class="kpi-value"><%= fmt.num(r.count) %></b><span class="kpi-src"><%= fmt.egpShort(r.amount) %> ج.م</span></div>
-  <% }) %>
-</section>
-
-<section class="grid2">
-  <div class="card">
-    <div class="card-head"><h2>حسب السبب</h2><span class="src">reason_code</span></div>
-    <table class="table">
-      <thead><tr><th>السبب</th><th>عدد</th><th>المبلغ</th><th>معتمد</th><th>قيد المراجعة</th></tr></thead>
-      <tbody>
-        <% data.byReason.forEach((r) => { %>
-          <tr><td><%= r.reason_text %></td><td><%= fmt.num(r.count) %></td><td><b><%= fmt.egpShort(r.amount) %></b></td><td class="pos"><%= fmt.num(r.approved) %></td><td class="warn-t"><%= fmt.num(r.pending) %></td></tr>
-        <% }) %>
-      </tbody>
-    </table>
-  </div>
-  <div class="card">
-    <div class="card-head"><h2>توزيع القيمة</h2><span class="src">act_exceptions.amount_piasters</span></div>
-    <%- charts.hbars(data.byReason.map((r) => ({ label: r.reason_text, value: r.amount, sub: `${fmt.num(r.count)} حالة` })), { color: '#b45309' }) %>
-  </div>
-</section>
-
-<section class="card">
-  <div class="card-head"><h2>أحدث ٢٠٠ استثناء (الأعلى قيمة)</h2><span class="src">act_exceptions × act_claims × act_providers</span></div>
-  <table class="table dense">
-    <thead><tr><th>الكود</th><th>الموظف</th><th>العقد</th><th>الخدمة</th><th>مقدم الخدمة</th><th>السبب</th><th>المبلغ</th><th>الحالة</th><th>اعتمده</th><th>التاريخ</th></tr></thead>
-    <tbody>
-      <% data.rows.forEach((r) => { %>
-        <tr>
-          <td class="mono"><%= r.exception_no %></td>
-          <td><%= r.member_name || r.employee_no %> <small class="muted">#<%= r.employee_no %></small></td>
-          <td><%= r.contract || '—' %></td>
-          <td><%= r.service || '—' %></td>
-          <td><%= r.provider || '—' %></td>
-          <td><%= r.reason_text %></td>
-          <td><b><%= fmt.egp(r.amount_piasters) %></b></td>
-          <td><span class="pill <%= r.status %>"><%= fmt.STATUS_AR[r.status] || r.status %></span></td>
-          <td><%= r.decided_by || '—' %></td>
-          <td><%= fmt.dateAr(r.service_date) %></td>
-        </tr>
-      <% }) %>
-      <% if (!data.rows.length) { %><tr><td colspan="10" class="empty">مفيش استثناءات في الفترة المختارة</td></tr><% } %>
-    </tbody>
-  </table>
-</section>
-
-<%- include('partials/footer') %>

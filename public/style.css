@@ -190,3 +190,105 @@ main { margin-inline-start: 244px; padding: 20px 26px 40px; }
 }
 .install-btn:hover { background: rgba(34, 211, 238, .2); }
 @media (display-mode: standalone) { .install-btn { display: none !important; } }
+
+/* ===== الموبايل: الجداول بتتحرك جوه إطارها، والصفحة ما بتطلعش بره الشاشة ===== */
+.table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  border-radius: 10px;
+}
+.table-wrap .table { margin: 0; }
+html, body { max-width: 100%; }
+img, svg, video, canvas { max-width: 100%; }
+svg.chart { height: auto; }
+
+@media (max-width: 860px) {
+  body { font-size: 14px; }
+  main, .page-foot { padding-inline: 12px; }
+  .sidebar { padding: 12px; }
+  .sidebar nav { flex-wrap: nowrap; overflow-x: auto; gap: 6px; padding-bottom: 4px; }
+  .sidebar nav a { white-space: nowrap; padding: 7px 10px; }
+  .brand { margin-bottom: 10px; }
+  .topbar h1 { font-size: 18px; }
+  .topbar .sub { font-size: 11.5px; }
+  .filters { padding: 10px; gap: 10px; }
+  .filters label { flex: 1 1 120px; }
+  .filters select, .filters input { width: 100%; font-size: 14px; }
+  .filters button { flex: 1 1 100%; padding: 10px; }
+  .card { padding: 12px; border-radius: 12px; }
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+  .kpi { padding: 11px 12px; }
+  .kpi-value { font-size: 20px; }
+  .cards3 { grid-template-columns: 1fr; }
+  .dept .dept-figs { grid-template-columns: 1fr 1fr; }
+  .contract-bar { gap: 14px; }
+  .contract-fig b { font-size: 14px; }
+  .table { font-size: 12.5px; }
+  .table th, .table td { padding: 7px 8px; white-space: nowrap; }
+  .table-wrap { box-shadow: inset -8px 0 8px -8px rgba(15, 40, 55, .25); }
+  .legend { font-size: 11px; gap: 8px; }
+  .page-foot { flex-direction: column; gap: 6px; padding-bottom: 18px; }
+  .notice { font-size: 12px; padding: 9px 11px; }
+  .stack, .auth-card { width: 100%; }
+}
+
+@media (max-width: 420px) {
+  .kpis { grid-template-columns: 1fr 1fr; }
+  .kpi-value { font-size: 17px; }
+  .kpi-label { font-size: 11px; }
+  h2 { font-size: 14px; }
+  .card-head { gap: 4px; }
+  .contract-bar { display: grid; grid-template-columns: 1fr 1fr; }
+  .dept .dept-figs { grid-template-columns: 1fr; }
+  .auth-card { padding: 20px 16px; }
+}
+
+/* ===== درج القائمة على الموبايل ===== */
+.menu-btn { display: none; }
+.drawer-close { display: none; }
+.drawer-overlay { display: none; }
+
+@media (max-width: 860px) {
+  .menu-btn {
+    display: grid; place-items: center;
+    position: fixed; inset-inline-start: 12px; top: 12px; z-index: 60;
+    width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--line);
+    background: #fff; color: var(--navy); font-size: 20px; line-height: 1;
+    box-shadow: 0 2px 10px rgba(11, 43, 60, .12); cursor: pointer;
+  }
+  .sidebar {
+    position: fixed; top: 0; bottom: 0; inset-inline-start: 0; width: min(84vw, 300px);
+    z-index: 70; transform: translateX(105%); transition: transform .22s ease;
+    overflow-y: auto; box-shadow: -12px 0 30px rgba(3, 24, 36, .35);
+  }
+  body.drawer-open .sidebar { transform: none; }
+  .drawer-close {
+    display: grid; place-items: center; position: absolute; inset-inline-end: 10px; top: 10px;
+    width: 32px; height: 32px; border-radius: 9px; border: 0; cursor: pointer;
+    background: rgba(255,255,255,.12); color: #dbe7ee; font-size: 15px;
+  }
+  body.drawer-open .drawer-overlay {
+    display: block; position: fixed; inset: 0; z-index: 65;
+    background: rgba(6, 24, 34, .45); backdrop-filter: blur(1px);
+  }
+  .sidebar nav { flex-direction: column; flex-wrap: nowrap; overflow: visible; }
+  .sidebar nav a { white-space: normal; }
+  main { padding-top: 62px; }
+  .topbar { margin-top: 0; }
+}
+
+/* الجداول: العمود الأول بيثبت عشان تعرف الصف اللي بتقراه وانت بتسحب */
+@media (max-width: 860px) {
+  .table-wrap .table th:first-child,
+  .table-wrap .table td:first-child {
+    position: sticky; inset-inline-start: 0; background: #fff; z-index: 2;
+    box-shadow: -1px 0 0 var(--line) inset;
+  }
+  .table-wrap .table th:first-child { background: #f8fbfc; }
+  .table-wrap .table tbody tr:hover td:first-child { background: #fbfdfe; }
+  .table-wrap .table td { white-space: nowrap; }
+  .table-wrap .table td:nth-child(2) { white-space: normal; min-width: 150px; }
+}

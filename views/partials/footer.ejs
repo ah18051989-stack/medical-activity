@@ -4,6 +4,33 @@
   <span>كل رقم في الصفحة جنبه مصدره · <a href="/sources">مصادر الأرقام</a></span>
 </footer>
 <script>
+  // درج القائمة على الموبايل: بيفتح فوق المحتوى، وبيقفل بالضغط بره أو على أي رابط أو Esc
+  (function () {
+    const btn = document.getElementById('menu-btn');
+    const close = document.getElementById('drawer-close');
+    const overlay = document.getElementById('drawer-overlay');
+    if (!btn) return;
+    const set = (open) => {
+      document.body.classList.toggle('drawer-open', open);
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+    btn.addEventListener('click', () => set(!document.body.classList.contains('drawer-open')));
+    if (close) close.addEventListener('click', () => set(false));
+    if (overlay) overlay.addEventListener('click', () => set(false));
+    document.querySelectorAll('.sidebar nav a').forEach((a) => a.addEventListener('click', () => set(false)));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') set(false); });
+    window.addEventListener('resize', () => { if (window.innerWidth > 860) set(false); });
+  })();
+</script>
+<script>
+  // كل جدول بيتحط جوه إطار بيتحرك لوحده على الموبايل، عشان الصفحة نفسها ما تطلعش بره الشاشة
+  document.querySelectorAll('table').forEach((t) => {
+    if (t.parentElement && t.parentElement.classList.contains('table-wrap')) return;
+    const wrap = document.createElement('div');
+    wrap.className = 'table-wrap';
+    t.parentNode.insertBefore(wrap, t);
+    wrap.appendChild(t);
+  });
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
   }

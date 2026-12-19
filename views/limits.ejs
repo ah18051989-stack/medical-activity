@@ -1,4 +1,11 @@
 <%- include('partials/header') %>
+<% if (!data.programs || data.programs.length === 0) { %>
+  <div class="notice">
+    <b>الأصفار اللي تحت مش قياس.</b> ملف الحدود (حدود البرامج أ/ب/ج لكل وثيقة) لسه ما اتحملش على المنصة، فالشاشة مالقيتش حدود تقارن بيها.
+    الموجود فعلًا هو حد كل مشترك في ملف العقد (limit_all_services)، وده حد لكل خدمة مش حد سنوي، فمينفعش يتقارن بيه إجمالي الاستهلاك.
+    أول ما ملف الحدود يتحمل، الشاشة دي هتتعبى لوحدها.
+  </div>
+<% } %>
 <section class="kpis">
   <div class="kpi bad"><span class="kpi-label">تعدّوا الحد الأقصى</span><b class="kpi-value"><%= fmt.num(data.over.length) %></b><span class="kpi-src">استهلاكهم > حد برنامجهم</span></div>
   <div class="kpi warn"><span class="kpi-label">قربوا من الحد (٨٠٪+)</span><b class="kpi-value"><%= fmt.num(data.near.length) %></b><span class="kpi-src">٨٠٪ أو أكتر من الحد</span></div>

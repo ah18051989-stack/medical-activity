@@ -1,6 +1,6 @@
 <%- include('partials/header') %>
 <% const sum = (b) => data.matrix.filter((m) => m.bucket === b).reduce((s, m) => s + Number(m.amount), 0);
-   const network = sum('network'); const sector = sum('medical_sector'); const factory = sum('factory_savings'); const gov = sum('gov_savings');
+   const network = sum('network'); const sector = sum('medical_sector'); const factory = (data.savings && data.savings.factory) || 0; const gov = (data.savings && data.savings.gov) || 0;
    const total = network + sector; %>
 
 <section class="kpis">
