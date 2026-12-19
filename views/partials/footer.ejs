@@ -24,13 +24,15 @@
 </script>
 <script>
   // كل جدول بيتحط جوه إطار بيتحرك لوحده على الموبايل، عشان الصفحة نفسها ما تطلعش بره الشاشة
-  document.querySelectorAll('table').forEach((t) => {
+  const wrapTables = () => document.querySelectorAll('table').forEach((t) => {
     if (t.parentElement && t.parentElement.classList.contains('table-wrap')) return;
     const wrap = document.createElement('div');
     wrap.className = 'table-wrap';
     t.parentNode.insertBefore(wrap, t);
     wrap.appendChild(t);
   });
+  wrapTables();
+  document.addEventListener('DOMContentLoaded', wrapTables);
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
   }

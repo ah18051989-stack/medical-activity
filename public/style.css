@@ -292,3 +292,11 @@ svg.chart { height: auto; }
   .table-wrap .table td { white-space: nowrap; }
   .table-wrap .table td:nth-child(2) { white-space: normal; min-width: 150px; }
 }
+
+/* عناصر الشبكة ما تتوسعش على حساب الجدول: الجدول بيسحب جوه إطاره بدل ما يمد الصفحة */
+.grid2, .cards3, .kpis, .grid2 > *, .cards3 > *, .kpis > *, .card { min-width: 0; }
+.table-wrap { min-width: 0; max-width: 100%; }
+@media (max-width: 860px) {
+  main, .page-foot { max-width: 100vw; }
+  .grid2 > .card, .card.wide { max-width: 100%; }
+}
