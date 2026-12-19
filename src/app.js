@@ -282,6 +282,7 @@ export function createApp(db) {
   });
 
   app.post('/users', (req, res) => {
+    if (res.locals.user.role !== 'admin') return res.status(403).send('مش مسموح');
     const email = String(req.body.email || '').trim().toLowerCase();
     const name = String(req.body.full_name || '').trim();
     const role = String(req.body.role || 'analyst');
@@ -297,6 +298,7 @@ export function createApp(db) {
   });
 
   app.post('/users/:id/active', (req, res) => {
+    if (res.locals.user.role !== 'admin') return res.status(403).send('مش مسموح');
     const id = Number(req.params.id);
     if (id === Number(res.locals.user.id)) return res.redirect('/users?error=' + encodeURIComponent('مش ممكن تقفل حسابك انت'));
     q.run(db, 'UPDATE act_users SET active = CASE WHEN active = 1 THEN 0 ELSE 1 END WHERE id = ?', id);

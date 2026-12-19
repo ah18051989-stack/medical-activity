@@ -23,6 +23,7 @@ export const ROLES = {
   admin: 'مسؤول النظام',
   manager: 'مدير النشاط',
   analyst: 'محلل',
+  viewer: 'مشاهدة فقط',
 };
 
 // كل دور بيشوف أنهي صفحات
@@ -30,6 +31,8 @@ export const ROLE_PAGES = {
   admin: ['/', '/budget', '/sector', '/exceptions', '/limits', '/employees', '/drugs', '/departments', '/providers', '/contracts', '/sources', '/users'],
   manager: ['/', '/budget', '/sector', '/exceptions', '/limits', '/employees', '/drugs', '/departments', '/providers', '/contracts', '/sources'],
   analyst: ['/', '/budget', '/sector', '/limits', '/employees', '/drugs', '/providers', '/contracts', '/sources'],
+  // مشاهدة فقط: كل التقارير والشاشات، ومفيش شاشة مستخدمين ومفيش أي تعديل
+  viewer: ['/', '/budget', '/sector', '/exceptions', '/limits', '/employees', '/drugs', '/departments', '/providers', '/contracts', '/sources'],
 };
 
 export function canSee(role, path) {
