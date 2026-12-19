@@ -249,7 +249,7 @@ export function seedDemo(db, q) {
     const row = [
       `CLM-2026-${String(claimSeq).padStart(5, '0')}`, 'demo', emp.no, emp.name, contractId, provider.id, provider.name, service.id, service.name,
       serviceDate.toISOString().slice(0, 10), 2026, month, billed, approved, patientShare, paid, deduction,
-      st, provider.sector, provider.class === 'gov_insurance' ? 'gov_savings' : (provider.class || 'network'), service.care, exc, isRejected ? 'الخدمة غير مطابقة للتشخيص' : null,
+      st, provider.sector, provider.class === 'gov_insurance' ? 'gov_savings' : provider.class === 'factory_clinic' ? 'factory_savings' : (provider.class || 'network'), service.care, exc, isRejected ? 'الخدمة غير مطابقة للتشخيص' : null,
       iso(entered.getUTCFullYear(), entered.getUTCMonth() + 1, entered.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.data_entry),
       iso(medical.getUTCFullYear(), medical.getUTCMonth() + 1, medical.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.medical_review),
       iso(financial.getUTCFullYear(), financial.getUTCMonth() + 1, financial.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.financial_review),
@@ -351,7 +351,7 @@ export function seedDemo(db, q) {
   // بننقله لـINS_AMOUNT (وفر) وبنصفّر الاستهلاك للصفوف دي — قبل أي حساب للحدود والاستثناءات
   q.run(db, `UPDATE act_claims SET ins_amount_piasters = billed_piasters, billed_piasters = 0,
       approved_piasters = 0, paid_piasters = 0, patient_share_piasters = 0
-    WHERE bucket = 'gov_savings'`);
+    WHERE bucket IN ('gov_savings','factory_savings')`);
 
   // ===== الاستثناءات =====
   claims.forEach((c, i) => {

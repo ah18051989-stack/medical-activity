@@ -3,6 +3,7 @@
 import XLSX from 'xlsx';
 import { q } from '../db/index.js';
 import { NICEDEER_COLUMNS, columnFor, normalizeHeader } from './nicedeer-columns.js';
+import { bucketForClass } from './buckets.js';
 
 const n = (x) => Number(String(x ?? '').toString().replace(/[^0-9.\-]/g, '') || 0);
 const money = (x) => Math.round(n(x) * 100);
@@ -232,7 +233,7 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
 
     // خلل NiceDeer: مبلغ التأمين الصحي الحكومي بييجي في DUE_LIMIT.
     // بننقله لـINS_AMOUNT وبيتحسب وفر، ومش استهلاك أبدًا.
-    if (provider.class === 'gov_insurance' && due > 0) {
+    if (['gov_insurance', 'factory_clinic'].includes(provider.class) && due > 0) {
       ins += due;
       stats.movedRows += 1;
       stats.movedAmount += due;
@@ -255,7 +256,7 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
       service.id, clean(get('act_name')) || clean(get('service_type')) || null, date, y, mo,
       due, due, patientShare, Math.max(due - debit, 0), discount,
       status, /^yes$/i.test(clean(get('sector'))) ? 'internal' : 'external',
-      provider.class === 'gov_insurance' ? 'gov_savings' : (provider.class || 'network'), 'acute',
+      bucketForClass(provider.class || 'network'), 'acute',
       isException ? 'استثناء من وعاء الاستثناءات' : null, status === 'rejected' ? clean(get('service_status')) : null,
       clean(get('receiving_date')) ? parseDate(get('receiving_date')) : null,
       formId || null, clean(get('approval_no')) || null, clean(get('visit_no')) || null, clean(get('batch_no')) || null,

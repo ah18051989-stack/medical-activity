@@ -10,6 +10,7 @@ import {
   userFromRequest, createSession, sessionCookie, clearCookie, destroySession,
   hashPassword, verifyPassword, canSee, ROLES, ROLE_PAGES,
 } from './lib/auth.js';
+import { bucketForClass } from './lib/buckets.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
@@ -106,7 +107,7 @@ export function createApp(db) {
     const id = Number(req.body.id);
     const cls = String(req.body.class || '');
     if (!['medical_sector', 'factory_clinic', 'network', 'gov_insurance'].includes(cls)) return res.redirect('/providers');
-    const bucket = cls === 'gov_insurance' ? 'gov_savings' : cls;
+    const bucket = bucketForClass(cls);
     const sector = ['medical_sector', 'factory_clinic'].includes(cls) ? 'internal' : 'external';
     q.run(db, 'UPDATE act_providers SET class = ?, sector = ? WHERE id = ?', cls, sector, id);
     q.run(db, 'UPDATE act_claims SET bucket = ?, sector = ? WHERE provider_id = ?', bucket, sector, id);

@@ -57,6 +57,7 @@ export const BUCKET_AR = {
   factory_clinic: 'عيادات المصانع',
   network: 'خارج الشبكة',
   gov_savings: 'وفورات التأمين الصحي',
+  factory_savings: 'وفورات عيادات المصانع',
 };
 
 export const CLASS_AR = {

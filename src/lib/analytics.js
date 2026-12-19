@@ -15,7 +15,7 @@ function whereClause(f, alias = 'c', { includeGov = false } = {}) {
   const params = [fromYear * 100 + fromMonth, toYear * 100 + toMonth];
   if (f.contractId) { parts.push(`${alias}.contract_id = ?`); params.push(Number(f.contractId)); }
   // صفوف التأمين الصحي الحكومي مش جزء من استهلاك المجموعة — بتتحسب في وعاء لوحده
-  if (!includeGov) parts.push(`${alias}.bucket <> 'gov_savings'`);
+  if (!includeGov) parts.push(`${alias}.bucket NOT IN ('gov_savings','factory_savings')`);
   // الموافقات اللي لسه ما اتصرفتش (مقدم خدمة فاضي) مش استهلاك
   parts.push(`COALESCE(${alias}.pending_approval, 0) = 0`);
   return { sql: parts.join(' AND '), params };
@@ -75,10 +75,13 @@ export function overview(db, q, f) {
     FROM act_claims c WHERE ${whereClause(f, 'c', { includeGov: true }).sql} GROUP BY c.bucket`, ...whereClause(f, 'c', { includeGov: true }).params);
 
   const govRow = bySector.find((r) => r.bucket === 'gov_savings') || { amount: 0, claims: 0 };
-  const byBucket = bySector.filter((r) => r.bucket !== 'gov_savings');
+  const factoryRow = bySector.find((r) => r.bucket === 'factory_savings') || { amount: 0, claims: 0 };
+  const byBucket = bySector.filter((r) => !['gov_savings', 'factory_savings'].includes(r.bucket));
   // وفورات التأمين الصحي = INS_AMOUNT في كل الصفوف (بما فيها اللي اتنقلت من DUE_LIMIT)
-  const savings = q.get(db, `SELECT COALESCE(SUM(c.ins_amount_piasters), 0) AS amt
-    FROM act_claims c WHERE ${whereClause(f, 'c', { includeGov: true }).sql}`, ...whereClause(f, 'c', { includeGov: true }).params);
+  const savingsQ = (bucket) => q.get(db, `SELECT COALESCE(SUM(c.ins_amount_piasters), 0) AS amt
+    FROM act_claims c WHERE ${whereClause(f, 'c', { includeGov: true }).sql} AND c.bucket = ?`, ...whereClause(f, 'c', { includeGov: true }).params, bucket);
+  const savings = savingsQ('gov_savings');
+  const factorySavings = savingsQ('factory_savings');
 
   // موافقات لسه ما اتصرفتش (مقدم خدمة فاضي): بتتحفظ ومش بتدخل الاستهلاك
   const mr = monthRange(f);
@@ -126,6 +129,8 @@ export function overview(db, q, f) {
       exceptionsAmount: n(exc.amt),
       govSavings: n(savings.amt),
       govSavingsClaims: n(govRow.claims),
+      factorySavings: n(factorySavings.amt),
+      factorySavingsClaims: n(factoryRow.claims),
       pendingApprovals: n(pending.c),
       pendingAmount: n(pending.amt),
       budget: budgetForPeriod,

@@ -14,7 +14,7 @@ const out = tx(db, () => {
 
   // (١أ) تصنيف مقدم الخدمة هو مصدر الحقيقة — بنعيد توزيع كل الصفوف على الأوعية منه
   q.run(db, `UPDATE act_claims SET
-      bucket = (SELECT CASE p.class WHEN 'gov_insurance' THEN 'gov_savings' ELSE p.class END FROM act_providers p WHERE p.id = act_claims.provider_id),
+      bucket = (SELECT CASE p.class WHEN 'gov_insurance' THEN 'gov_savings' WHEN 'factory_clinic' THEN 'factory_savings' ELSE p.class END FROM act_providers p WHERE p.id = act_claims.provider_id),
       sector = (SELECT CASE WHEN p.class IN ('medical_sector','factory_clinic') THEN 'internal' ELSE 'external' END FROM act_providers p WHERE p.id = act_claims.provider_id)
     WHERE provider_id IS NOT NULL`);
 
@@ -45,8 +45,8 @@ const out = tx(db, () => {
 
   // (٣) تقرير الاتساق
   const total = Number(q.get(db, 'SELECT SUM(billed_piasters) AS s FROM act_claims').s || 0);
-  const bucketSum = Number(q.get(db, "SELECT SUM(billed_piasters) AS s FROM act_claims WHERE bucket <> 'gov_savings'").s || 0)
-    + Number(q.get(db, "SELECT SUM(billed_piasters) AS s FROM act_claims WHERE bucket = 'gov_savings'").s || 0);
+  const bucketSum = Number(q.get(db, "SELECT SUM(billed_piasters) AS s FROM act_claims WHERE bucket NOT IN ('gov_savings','factory_savings')").s || 0)
+    + Number(q.get(db, "SELECT SUM(billed_piasters) AS s FROM act_claims WHERE bucket IN ('gov_savings','factory_savings')").s || 0);
   const bySector = Number(q.get(db, 'SELECT SUM(billed_piasters) AS s FROM act_claims WHERE sector = \'internal\'').s || 0)
     + Number(q.get(db, 'SELECT SUM(billed_piasters) AS s FROM act_claims WHERE sector = \'external\'').s || 0);
   const claimsWithExc = Number(q.get(db, 'SELECT COUNT(*) AS c FROM act_claims WHERE exception_reason IS NOT NULL').c);

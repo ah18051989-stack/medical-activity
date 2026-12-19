@@ -42,6 +42,11 @@
     <b class="kpi-value"><%= fmt.egpShort(t.govSavings) %> <small>ج.م</small></b>
     <span class="kpi-src"><%= fmt.num(t.govSavingsClaims) %> صف · مش محسوبة في الاستهلاك</span>
   </div>
+  <div class="kpi good">
+    <span class="kpi-label">وفورات عيادات المصانع</span>
+    <b class="kpi-value"><%= fmt.egpShort(t.factorySavings) %> <small>ج.م</small></b>
+    <span class="kpi-src"><%= fmt.num(t.factorySavingsClaims) %> صف · مش محسوبة في الاستهلاك</span>
+  </div>
   <div class="kpi warn">
     <span class="kpi-label">موافقات لسه ما اتصرفتش</span>
     <b class="kpi-value"><%= fmt.num(t.pendingApprovals) %> <small>حالة</small></b>
@@ -57,12 +62,11 @@
     <p class="caption">الخط المتصل: الاستهلاك الفعلي شهريًا. الخط المتقطع: الميزانية الشهرية المتساوية (<%= fmt.egpShort(monthlyBudget) %> ج.م/شهر).</p>
   </div>
   <div class="card">
-    <div class="card-head"><h2>تقسيم الاستهلاك: القطاع / الشبكة / عيادات المصانع</h2><span class="src">act_claims.bucket</span></div>
+    <div class="card-head"><h2>الاستهلاك: القطاع الطبي / خارج الشبكة</h2><span class="src">act_claims.bucket</span></div>
     <div class="center">
       <%- charts.donut([
         { label: 'خارج الشبكة', value: (data.byBucket.find(s => s.bucket === 'network') || {}).amount || 0, color: '#0e7490' },
         { label: 'القطاع الطبي (مستشفيات)', value: (data.byBucket.find(s => s.bucket === 'medical_sector') || {}).amount || 0, color: '#f59e0b' },
-        { label: 'عيادات المصانع', value: (data.byBucket.find(s => s.bucket === 'factory_clinic') || {}).amount || 0, color: '#7c3aed' },
       ]) %>
     </div>
     <table class="mini">
@@ -70,6 +74,7 @@
         <tr><td><%= fmt.BUCKET_AR[s.bucket] || s.bucket %></td><td><%= fmt.num(s.claims) %> مطالبة</td><td><b><%= fmt.egpShort(s.amount) %></b></td></tr>
       <% }) %>
       <tr><td class="muted">وفورات التأمين الصحي (برّه الاستهلاك)</td><td><%= fmt.num(t.govSavingsClaims) %> صف</td><td><b><%= fmt.egpShort(t.govSavings) %></b></td></tr>
+      <tr><td class="muted">وفورات عيادات المصانع (برّه الاستهلاك)</td><td><%= fmt.num(t.factorySavingsClaims) %> صف</td><td><b><%= fmt.egpShort(t.factorySavings) %></b></td></tr>
     </table>
   </div>
   <div class="card">

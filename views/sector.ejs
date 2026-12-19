@@ -1,17 +1,18 @@
 <%- include('partials/header') %>
 <% const sum = (b) => data.matrix.filter((m) => m.bucket === b).reduce((s, m) => s + Number(m.amount), 0);
-   const network = sum('network'); const sector = sum('medical_sector'); const factory = sum('factory_clinic'); const gov = sum('gov_savings');
-   const total = network + sector + factory; %>
+   const network = sum('network'); const sector = sum('medical_sector'); const factory = sum('factory_savings'); const gov = sum('gov_savings');
+   const total = network + sector; %>
 
 <section class="kpis">
   <div class="kpi"><span class="kpi-label">القطاع الطبي (المستشفيات)</span><b class="kpi-value"><%= fmt.egpShort(sector) %></b><span class="kpi-src"><%= fmt.pct(sector / (total || 1)) %> من الاستهلاك</span></div>
   <div class="kpi"><span class="kpi-label">خارج الشبكة</span><b class="kpi-value"><%= fmt.egpShort(network) %></b><span class="kpi-src"><%= fmt.pct(network / (total || 1)) %> من الاستهلاك</span></div>
-  <div class="kpi"><span class="kpi-label">عيادات المصانع</span><b class="kpi-value"><%= fmt.egpShort(factory) %></b><span class="kpi-src"><%= fmt.pct(factory / (total || 1)) %> من الاستهلاك · جوه النشاط</span></div>
-  <div class="kpi good"><span class="kpi-label">وفورات التأمين الصحي</span><b class="kpi-value"><%= fmt.egpShort(gov) %></b><span class="kpi-src">وعاء لوحده · مش محسوب في الاستهلاك</span></div>
+  <div class="kpi good"><span class="kpi-label">وفورات التأمين الصحي</span><b class="kpi-value"><%= fmt.egpShort(gov) %></b><span class="kpi-src">وعاء لوحده · مش في الاستهلاك</span></div>
+  <div class="kpi good"><span class="kpi-label">وفورات عيادات المصانع</span><b class="kpi-value"><%= fmt.egpShort(factory) %></b><span class="kpi-src">وعاء لوحده · مش في الاستهلاك</span></div>
 </section>
 
 <div class="notice light">
-  التقسيم بيتم <b>في المنصة مش في الملف</b>: كل مقدم خدمة له تصنيف واحد في جدول تصنيف مقدمي الخدمة (قطاع طبي / عيادة مصنع / خارج الشبكة / تأمين صحي حكومي)، وكل صف بيتوزّع على حسب تصنيفه. تغيير التصنيف من شاشة «مقدمو الخدمة» بيمشي على كل التقارير بعد الـbackfill.
+  الاستهلاك = <b>القطاع الطبي + خارج الشبكة بس</b>. عيادات المصانع والتأمين الصحي الحكومي بيحسبوا وفورات في أوعية لوحدهم ومش بيدخلوا الاستهلاك.
+  التقسيم بيتم <b>في المنصة مش في الملف</b>: كل مقدم خدمة له تصنيف واحد، وتغييره من شاشة «مقدمو الخدمة» بيمشي على كل التقارير بعد الـbackfill.
 </div>
 
 <section class="grid2">
@@ -20,7 +21,7 @@
     <table class="table">
       <thead><tr><th>الوعاء</th><th>مزمن</th><th>حاد</th><th>الإجمالي</th></tr></thead>
       <tbody>
-        <% ['medical_sector', 'network', 'factory_clinic', 'gov_savings'].forEach((b) => {
+        <% ['medical_sector', 'network', 'gov_savings', 'factory_savings'].forEach((b) => {
              const ch = Number((data.matrix.find((m) => m.bucket === b && m.care_type === 'chronic') || {}).amount || 0);
              const ac = Number((data.matrix.find((m) => m.bucket === b && m.care_type === 'acute') || {}).amount || 0); %>
           <tr>
@@ -34,11 +35,11 @@
     </table>
     <div class="card-head"><h2>حسب بند الخدمة</h2><span class="src">act_services.category</span></div>
     <table class="table">
-      <thead><tr><th>البند</th><th>القطاع</th><th>الشبكة</th><th>عيادات المصانع</th></tr></thead>
+      <thead><tr><th>البند</th><th>القطاع</th><th>الشبكة</th><th>عيادات المصانع (وفورات)</th></tr></thead>
       <tbody>
         <% [...new Set(data.byCategory.map((b) => b.category))].forEach((cat) => {
              const g = (b) => Number((data.byCategory.find((x) => x.category === cat && x.bucket === b) || {}).amount || 0); %>
-          <tr><td><%= fmt.CATEGORY_AR[cat] || cat %></td><td><%= fmt.egpShort(g('medical_sector')) %></td><td><%= fmt.egpShort(g('network')) %></td><td><%= fmt.egpShort(g('factory_clinic')) %></td></tr>
+          <tr><td><%= fmt.CATEGORY_AR[cat] || cat %></td><td><%= fmt.egpShort(g('medical_sector')) %></td><td><%= fmt.egpShort(g('network')) %></td><td><%= fmt.egpShort(g('factory_savings')) %></td></tr>
         <% }) %>
       </tbody>
     </table>
@@ -49,8 +50,8 @@
     <p class="caption">خارج الشبكة.</p>
     <%- charts.line(data.monthly.filter((m) => m.bucket === 'medical_sector').map((m) => ({ label: fmt.monthName(m.month).slice(0, 4), value: m.amount })), { color: '#f59e0b' }) %>
     <p class="caption">القطاع الطبي (المستشفيات).</p>
-    <%- charts.line(data.monthly.filter((m) => m.bucket === 'factory_clinic').map((m) => ({ label: fmt.monthName(m.month).slice(0, 4), value: m.amount })), { color: '#7c3aed' }) %>
-    <p class="caption">عيادات المصانع — حسابها مختلف وهيتحدد من شرحه.</p>
+    <%- charts.line(data.monthly.filter((m) => m.bucket === 'factory_savings').map((m) => ({ label: fmt.monthName(m.month).slice(0, 4), value: m.amount })), { color: '#7c3aed' }) %>
+    <p class="caption">عيادات المصانع — وعاء وفورات لوحده (طريقة حسابها هتتحدد من شرحه).</p>
   </div>
 </section>
 
