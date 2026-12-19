@@ -11,10 +11,20 @@ export function monthRange(f) {
   return { fromYear: Number(from.slice(0, 4)), fromMonth: Number(from.slice(5, 7)), toYear: Number(to.slice(0, 4)), toMonth: Number(to.slice(5, 7)) };
 }
 
+// مدى الشهور بصيغة تقدر تستخدم الفهرس: (سنة، شهر) بدل period_year*100+period_month
+// اللي كان بيمنع Postgres من استخدام الفهرس فكل استعلام يمسح 1.15 مليون صف.
+export function periodRange(alias, fromYear, fromMonth, toYear, toMonth) {
+  const sql = `(${alias}.period_year BETWEEN ? AND ?`
+    + ` AND (${alias}.period_year > ? OR ${alias}.period_month >= ?)`
+    + ` AND (${alias}.period_year < ? OR ${alias}.period_month <= ?))`;
+  return { sql, params: [fromYear, toYear, fromYear, fromMonth, toYear, toMonth] };
+}
+
 function whereClause(f, alias = 'c', { includeGov = false } = {}) {
   const { fromYear, fromMonth, toYear, toMonth } = monthRange(f);
-  const parts = [`((${alias}.period_year * 100 + ${alias}.period_month) BETWEEN ? AND ?)`];
-  const params = [fromYear * 100 + fromMonth, toYear * 100 + toMonth];
+  const range = periodRange(alias, fromYear, fromMonth, toYear, toMonth);
+  const parts = [range.sql];
+  const params = [...range.params];
   if (f.contractId) { parts.push(`${alias}.contract_id = ?`); params.push(Number(f.contractId)); }
   // صفوف التأمين الصحي الحكومي مش جزء من استهلاك المجموعة — بتتحسب في وعاء لوحده
   if (!includeGov) parts.push(`${alias}.bucket NOT IN ('gov_savings','factory_savings')`);

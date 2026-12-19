@@ -199,6 +199,23 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_budget_month ON act_budget_months (row_labe
 -- ===== توزيع الميزانية على بنود الخدمة (نسب أحمد): قابلة للتعديل والرفع من شيت =====
 -- كل بند بيربطه بنوع الخدمة الموحّد (service_group) ونوع الرعاية (مزمن/حاد) عشان الفعلي يتحسب صح.
 -- contract_id فاضي = نفس النسب لكل العقود.
+-- ===== خريطة مقدمي الخدمة بين النظامين (من أحمد) =====
+-- كل صف: اسم عند ميدرايت + الاسم المقابل عند نايس دير + هل المقدم داخل الشبكة الداخلية (القطاع الطبي).
+-- دي مسودة قابلة للتعديل، والأسماء الخام محفوظة زي ما هي.
+CREATE TABLE IF NOT EXISTS act_provider_map (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  medright_name   TEXT,
+  nicedeer_name   TEXT,
+  inside          INTEGER NOT NULL DEFAULT 1,
+  medright_provider_id INTEGER REFERENCES act_providers(id),
+  nicedeer_provider_id INTEGER REFERENCES act_providers(id),
+  confirmed       INTEGER NOT NULL DEFAULT 0,
+  note            TEXT,
+  source          TEXT,
+  created_at      TEXT DEFAULT CURRENT_TIMESTAMP
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_provider_map ON act_provider_map (medright_name, nicedeer_name);
+
 CREATE TABLE IF NOT EXISTS act_budget_split (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   contract_id   INTEGER REFERENCES act_contracts(id),
