@@ -1,0 +1,82 @@
+// إعادة حساب كل الأرقام المشتقة بعد أي إضافة أو استيراد — عشان مفيش حاجة تفضل قديمة.
+// بيشتغل على أي قاعدة (محلية أو Postgres):
+//   node scripts/backfill.mjs
+// بيعمل: (١) إعادة بناء استثناءات تجاوز الحد من المطالبات والحدود الحالية،
+//        (٢) تحديث «حتى تاريخ» لآخر خدمة مسجلة، (٣) تقرير اتساق يطبع الفروق.
+import { config } from '../src/config.js';
+import { openDb, migrate, q, tx } from '../src/db/index.js';
+
+const db = openDb(config.dbPath);
+migrate(db);
+
+const out = tx(db, () => {
+  const report = {};
+
+  // (١) استثناءات تجاوز الحد: بنمسح القديم ونعيد بناءه من الواقع الحالي
+  const before = Number(q.get(db, "SELECT COUNT(*) AS c FROM act_exceptions WHERE reason_code = 'over_max_limit'").c);
+  q.run(db, "DELETE FROM act_exceptions WHERE reason_code = 'over_max_limit'");
+  const over = q.all(db, `SELECT s.employee_no, s.total, l.lim FROM
+    (SELECT employee_no, SUM(billed_piasters) AS total FROM act_claims WHERE status <> 'rejected' GROUP BY employee_no) s
+    JOIN (SELECT employee_no, SUM(max_limit_piasters) AS lim FROM act_limits GROUP BY employee_no) l ON l.employee_no = s.employee_no
+    WHERE s.total > l.lim`);
+  let seq = Number(q.get(db, 'SELECT COUNT(*) AS c FROM act_exceptions').c);
+  const members = new Map(q.all(db, 'SELECT employee_no, contract_id FROM act_members WHERE relation = \'employee\'').map((r) => [r.employee_no, r.contract_id]));
+  for (const row of over) {
+    seq += 1;
+    q.run(db, `INSERT INTO act_exceptions (exception_no, claim_id, employee_no, contract_id, service_id, provider_id, reason_code, reason_text,
+      amount_piasters, status, decided_by, decided_at, note)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `EXC-2026-${String(seq).padStart(4, '0')}`, null, row.employee_no, members.get(row.employee_no) || null, null, null,
+      'over_max_limit', 'تجاوز الحد الأقصى للوثيقة', Math.round(Number(row.total) - Number(row.lim)), 'approved', null,
+      '2026-12-15T10:00:00Z', 'إعادة حساب تلقائية بعد تحديث البيانات');
+  }
+  report.overLimitExceptions = { before, after: over.length };
+
+  // (٢) «حتى تاريخ» = آخر خدمة مسجلة
+  const last = q.get(db, 'SELECT MAX(service_date) AS d FROM act_claims');
+  if (last && last.d) q.run(db, "UPDATE act_meta SET value = ? WHERE key = 'as_of'", String(last.d).slice(0, 10));
+  report.asOf = last && last.d ? String(last.d).slice(0, 10) : null;
+
+  // (٣) تقرير الاتساق
+  const total = Number(q.get(db, 'SELECT SUM(billed_piasters) AS s FROM act_claims').s || 0);
+  const bySector = Number(q.get(db, 'SELECT SUM(billed_piasters) AS s FROM act_claims WHERE sector = \'internal\'').s || 0)
+    + Number(q.get(db, 'SELECT SUM(billed_piasters) AS s FROM act_claims WHERE sector = \'external\'').s || 0);
+  const claimsWithExc = Number(q.get(db, 'SELECT COUNT(*) AS c FROM act_claims WHERE exception_reason IS NOT NULL').c);
+  const excRows = Number(q.get(db, 'SELECT COUNT(*) AS c FROM act_exceptions WHERE claim_id IS NOT NULL').c);
+  const limitsOver = Number(q.get(db, `SELECT COUNT(*) AS c FROM (
+      SELECT s.employee_no FROM
+        (SELECT employee_no, SUM(billed_piasters) AS total FROM act_claims WHERE status <> 'rejected' GROUP BY employee_no) s
+        JOIN (SELECT employee_no, SUM(max_limit_piasters) AS lim FROM act_limits GROUP BY employee_no) l ON l.employee_no = s.employee_no
+      WHERE s.total > l.lim)`).c);
+  const excOver = Number(q.get(db, "SELECT COUNT(*) AS c FROM act_exceptions WHERE reason_code = 'over_max_limit'").c);
+  const budgets = Number(q.get(db, 'SELECT COUNT(*) AS c FROM act_budgets').c);
+  const contractsNoBudget = Number(q.get(db, `SELECT COUNT(*) AS c FROM act_contracts ct
+    WHERE NOT EXISTS (SELECT 1 FROM act_budgets b WHERE b.contract_id = ct.id)`).c);
+  const claimsNoService = Number(q.get(db, 'SELECT COUNT(*) AS c FROM act_claims WHERE service_id IS NULL').c);
+  const claimsNoProvider = Number(q.get(db, 'SELECT COUNT(*) AS c FROM act_claims WHERE provider_id IS NULL').c);
+
+  report.consistency = {
+    claimsTotalEqualsSectorSplit: total === bySector,
+    claimExceptionsMatchExceptionRows: claimsWithExc === excRows,
+    overLimitMatchesLimitsScreen: Math.abs(limitsOver - excOver) <= 2,
+    contractsWithoutBudget: contractsNoBudget,
+    budgets,
+    claimsWithoutService: claimsNoService,
+    claimsWithoutProvider: claimsNoProvider,
+  };
+  return report;
+});
+
+console.log(JSON.stringify(out, null, 2));
+const bad = out.consistency.claimsTotalEqualsSectorSplit === false
+  || out.consistency.claimExceptionsMatchExceptionRows === false
+  || out.consistency.overLimitMatchesLimitsScreen === false
+  || out.consistency.contractsWithoutBudget > 0
+  || out.consistency.claimsWithoutService > 0
+  || out.consistency.claimsWithoutProvider > 0;
+if (bad) {
+  console.error('فيه عدم اتساق — راجع الأرقام فوق');
+  process.exit(2);
+}
+console.log('كل الأرقام المشتقة متسقة.');
+db.close?.();

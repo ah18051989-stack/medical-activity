@@ -7,6 +7,8 @@
   "scripts": {
     "start": "node src/server.js",
     "seed": "node scripts/seed-demo.mjs",
+    "backfill": "node scripts/backfill.mjs",
+    "inspect": "node scripts/inspect-file.mjs",
     "test": "node --test test/*.mjs"
   },
   "dependencies": {

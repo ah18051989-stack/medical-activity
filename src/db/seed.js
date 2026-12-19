@@ -209,6 +209,8 @@ export function seedDemo(db, q) {
 
   // مطالبة واحدة كاملة: القيمة، الحالة، القطاع، والمراحل والتواريخ
   const writeClaim = (emp, service, month, day, { contractId = emp.contractId, status = null, exceptionReason = null } = {}) => {
+    // مفيش خدمة بعد تاريخ «حتى» (١٩ ديسمبر) — الشهر الجاري مقطوع عند النهارده
+    const safeDay = month >= 12 ? Math.min(day, 19) : day;
     const provider = providerFor(emp);
     const variance = 0.85 + rnd() * 0.5;
     const billed = Math.round(service.price * variance * 2.2 * (service.category === 'surgery' ? (0.9 + rnd() * 0.35) : 1));
@@ -223,7 +225,7 @@ export function seedDemo(db, q) {
       ? exceptionReason
       : (rnd() < (service.category === 'surgery' ? 0.05 : 0.012) ? pick(RANDOM_REASONS).code : null);
 
-    const serviceDate = new Date(Date.UTC(2026, month - 1, day, ri(8, 17), ri(0, 59)));
+    const serviceDate = new Date(Date.UTC(2026, month - 1, safeDay, ri(8, 17), ri(0, 59)));
     const entered = addDays(serviceDate, ri(0, 3));
     const medical = addDays(entered, ri(0, 2));
     const financial = addDays(medical, ri(0, 3));
