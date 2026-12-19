@@ -2,7 +2,8 @@
 // الهدف: نفس الاستعلام يشتغل على المحركين بنفس النتيجة، من غير ما نغيّر كود الصفحات.
 
 // جداول مفيهاش عمود id (مفتاح أساسي مركّب أو نصي)
-export const TABLES_WITHOUT_ID = new Set(['sessions', 'pre_authorization_services']);
+// جداول مفتاحها الأساسي مش id — على Postgres مينفعش نضيف RETURNING id لها
+export const TABLES_WITHOUT_ID = new Set(['sessions', 'pre_authorization_services', 'act_sessions']);
 
 // تحويل علامات الاستفهام لترقيم Postgres، مع تجاهل اللي جوه النصوص والتعليقات
 export function convertPlaceholders(sql) {
