@@ -160,6 +160,13 @@ export function budgetVsActual(db, q, f) {
   const rows = [];
   for (const c of contracts) {
     const budget = q.all(db, 'SELECT category, allocated_piasters FROM act_budgets WHERE contract_id = ?', c.id);
+    // الميزانية الشهرية من ملف الميزانية (لو البند مربوط بالعقد) — بتغلب القسمة على ١٢
+    const monthly = q.all(db, `SELECT month, amount_piasters FROM act_budget_months
+      WHERE contract_id = ? AND year = ?`, c.id, fromYear);
+    const monthlyAllocated = monthly
+      .filter((m) => Number(m.month) >= fromMonth && Number(m.month) <= toMonth)
+      .reduce((s, m) => s + Number(m.amount_piasters), 0);
+    const hasMonthly = monthly.length > 0;
     const spend = q.all(db, `SELECT s.category, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims
       FROM act_claims c JOIN act_services s ON s.id = c.service_id
       WHERE c.contract_id = ? AND ((c.period_year * 100 + c.period_month) BETWEEN ? AND ?)
@@ -201,6 +208,16 @@ export function budgetVsActual(db, q, f) {
         utilization: allocated ? actual / allocated : 0, variance: allocated - actual, projection,
       };
     });
+    const monthlyYear = monthly.reduce((s, m) => s + Number(m.amount_piasters), 0);
+    if (hasMonthly) {
+      const scale = monthlyYear ? monthlyAllocated / monthlyYear : 0;
+      for (const l of lineRows) {
+        l.allocatedYear = Math.round(monthlyYear * (l.pct / 100));
+        l.allocated = l.allocatedYear * scale;
+        l.utilization = l.allocated ? l.actual / l.allocated : 0;
+        l.variance = l.allocated - l.actual;
+      }
+    }
     const linesAllocated = lineRows.reduce((s, r) => s + r.allocated, 0);
     const linesActual = lineRows.reduce((s, r) => s + r.actual, 0);
     rows.push({
@@ -209,7 +226,8 @@ export function budgetVsActual(db, q, f) {
       utilization: totalAllocated ? totalActual / totalAllocated : 0,
       variance: totalAllocated - totalActual,
       projection: catRows.reduce((s, r) => s + r.projection, 0),
-      budgetYear: n(c.budget_piasters),
+      budgetYear: hasMonthly ? monthlyYear : n(c.budget_piasters),
+      monthlyBudget: hasMonthly ? monthly : null,
       lines: lineRows,
       linesAllocated, linesActual,
       linesUtilization: linesAllocated ? linesActual / linesAllocated : 0,
@@ -497,4 +515,25 @@ export function contractsMapping(db, q) {
     FROM act_claims c WHERE c.contract_id IS NULL`);
   const unmapped = Number(orphan.claims) > 0 ? [{ org: '(بدون عقد)', claims: Number(orphan.claims), amount: Number(orphan.amount) }] : [];
   return { contracts, aliases, unmapped };
+}
+
+
+// ===== بنود ملف الميزانية الشهرية: ١٢ رقم لكل بند، والربط بالعقد اختياري لحد ما يتأكد =====
+export function budgetRows(db, q, year = 2026) {
+  const rows = q.all(db, `SELECT b.row_label, b.contract_id, ct.code AS contract_code, ct.name AS contract_name,
+      b.month, b.amount_piasters
+    FROM act_budget_months b LEFT JOIN act_contracts ct ON ct.id = b.contract_id
+    WHERE b.year = ? ORDER BY b.row_label, b.month`, year);
+  const byLabel = new Map();
+  for (const r of rows) {
+    if (!byLabel.has(r.row_label)) {
+      byLabel.set(r.row_label, {
+        label: r.row_label, contract_id: r.contract_id, contract_code: r.contract_code, contract_name: r.contract_name,
+        months: Array(12).fill(0),
+      });
+    }
+    byLabel.get(r.row_label).months[r.month - 1] = Number(r.amount_piasters);
+  }
+  const list = [...byLabel.values()].map((x) => ({ ...x, total: x.months.reduce((a, b) => a + b, 0) }));
+  return { year, rows: list, total: list.reduce((s, x) => s + x.total, 0), unbound: list.filter((x) => !x.contract_id).length };
 }

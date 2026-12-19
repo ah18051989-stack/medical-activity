@@ -185,6 +185,17 @@ CREATE TABLE IF NOT EXISTS act_program_limits (
   note               TEXT
 );
 
+-- ===== الميزانية الشهرية لكل بند/عقد (من ملف الميزانية): ١٢ رقم لكل بند =====
+CREATE TABLE IF NOT EXISTS act_budget_months (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  row_label       TEXT NOT NULL,
+  contract_id     INTEGER REFERENCES act_contracts(id),
+  year            INTEGER NOT NULL,
+  month           INTEGER NOT NULL,
+  amount_piasters INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_budget_month ON act_budget_months (row_label, year, month);
+
 -- ===== توزيع الميزانية على بنود الخدمة (نسب أحمد): قابلة للتعديل والرفع من شيت =====
 -- كل بند بيربطه بنوع الخدمة الموحّد (service_group) ونوع الرعاية (مزمن/حاد) عشان الفعلي يتحسب صح.
 -- contract_id فاضي = نفس النسب لكل العقود.

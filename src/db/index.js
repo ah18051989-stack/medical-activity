@@ -16,7 +16,7 @@ try {
 
 export const TABLES = ['act_exceptions', 'act_limits', 'act_budgets', 'act_claims', 'act_imports', 'act_staff',
   'act_members', 'act_services', 'act_providers', 'act_contracts', 'act_contract_aliases', 'act_provider_links',
-  'act_plans', 'act_lookups', 'act_program_limits', 'act_budget_split', 'act_meta'];
+  'act_plans', 'act_lookups', 'act_program_limits', 'act_budget_split', 'act_budget_months', 'act_meta'];
 
 function pickDriver(dbPath, opts = {}) {
   const url = opts.databaseUrl ?? process.env.DATABASE_URL ?? '';

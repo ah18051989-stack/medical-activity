@@ -97,7 +97,13 @@ export function createApp(db) {
   });
 
   app.get('/', (req, res) => res.render('overview', { title: 'لوحة النشاط', data: A.overview(db, q, res.locals.f) }));
-  app.get('/budget', (req, res) => res.render('budget', { title: 'الميزانية مقابل الفعلي', data: A.budgetVsActual(db, q, res.locals.f) }));
+  app.get('/budget', (req, res) => res.render('budget', {
+    title: 'الميزانية مقابل الفعلي',
+    data: A.budgetVsActual(db, q, res.locals.f),
+    budgetRows: A.budgetRows(db, q, 2026),
+    notice: req.query.ok || null,
+    error: req.query.err || null,
+  }));
   app.get('/sector', (req, res) => res.render('sector', { title: 'داخل وخارج القطاع الطبي', data: A.sectorAnalysis(db, q, res.locals.f) }));
   app.get('/exceptions', (req, res) => res.render('exceptions', { title: 'الاستثناءات خارج لائحة العلاج', data: A.exceptions(db, q, res.locals.f) }));
   app.get('/limits', (req, res) => res.render('limits', { title: 'الحدود لكل موظف', data: A.limits(db, q, res.locals.f) }));
@@ -161,6 +167,16 @@ export function createApp(db) {
   });
 
   app.get('/sources', (req, res) => res.render('sources', { title: 'مصادر الأرقام', data: A.sources(db, q) }));
+
+  // ربط بند ميزانية بعقد (بعد ما يتأكد الربط)
+  app.post('/budget/rows/bind', (req, res) => {
+    if (!['admin', 'manager'].includes(res.locals.user.role)) return res.status(403).send('مش مسموح');
+    const label = String(req.body.row_label || '').trim();
+    const contractId = Number(req.body.contract_id) || null;
+    if (!label) return res.redirect('/budget');
+    q.run(db, 'UPDATE act_budget_months SET contract_id = ? WHERE row_label = ?', contractId, label);
+    res.redirect('/budget?ok=' + encodeURIComponent('اتربط البند'));
+  });
 
   // مبلغ ميزانية العقد السنوية — قابل للتعديل من الشاشة
   app.post('/budget/amount', (req, res) => {

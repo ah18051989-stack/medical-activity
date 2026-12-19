@@ -31,6 +31,41 @@
   <p class="caption">النسب دي هي اللي بتقسم ميزانية كل عقد على بنود الخدمة. «Drugs» و«Chronic Drugs» بندين منفصلين: الاتنين نوع خدمة «أدوية»، والفرق بينهم نوع الرعاية (حاد / مزمن).</p>
 </section>
 
+<% if (typeof notice !== 'undefined' && notice) { %><div class="notice light"><%= notice %></div><% } %>
+<% if (typeof error !== 'undefined' && error) { %><div class="notice" style="border-color:#fecaca;color:#991b1b"><%= error %></div><% } %>
+
+<% if (typeof budgetRows !== 'undefined' && budgetRows.rows.length) { %>
+<section class="card">
+  <div class="card-head"><h2>ميزانية <%= budgetRows.year %> الشهرية (من ملف الميزانية)</h2><span class="src">act_budget_months — ١٢ رقم لكل بند</span></div>
+  <table class="table dense">
+    <thead><tr><th>البند في الملف</th><th>يناير</th><th>فبراير</th><th>مارس</th><th>أبريل</th><th>مايو</th><th>يونيو</th><th>يوليو</th><th>أغسطس</th><th>سبتمبر</th><th>أكتوبر</th><th>نوفمبر</th><th>ديسمبر</th><th>الإجمالي</th><th>العقد</th></tr></thead>
+    <tbody>
+      <% budgetRows.rows.forEach((r) => { %>
+        <tr>
+          <td><b><%= r.label %></b></td>
+          <% r.months.forEach((m) => { %><td class="mono"><%= fmt.egpShort(m) %></td><% }) %>
+          <td><b><%= fmt.egpShort(r.total) %></b></td>
+          <td>
+            <form method="post" action="/budget/rows/bind" class="inline">
+              <input type="hidden" name="row_label" value="<%= r.label %>">
+              <select name="contract_id">
+                <option value="">— مش مربوط —</option>
+                <% f.contracts.forEach((c) => { %>
+                  <option value="<%= c.id %>" <%= r.contract_id === c.id ? 'selected' : '' %>><%= c.name %></option>
+                <% }) %>
+              </select>
+              <button type="submit" class="btn-mini">ربط</button>
+            </form>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+    <tfoot><tr><th>الإجمالي</th><th colspan="12"></th><th><%= fmt.egpShort(budgetRows.total) %></th><th><%= budgetRows.unbound %> بند مش مربوط</th></tr></tfoot>
+  </table>
+  <p class="caption">الأرقام زي ما هي في الملف شهر بشهر — مفيش تسطيح لرقم سنوي. لما البند يتربط بعقد، المخصص للفترة والمقارنة بالفعلي بتتحسب من شهوره هو.</p>
+</section>
+<% } %>
+
 <% data.rows.forEach((r) => { %>
   <section class="card">
     <div class="card-head">
