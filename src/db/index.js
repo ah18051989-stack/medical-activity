@@ -45,13 +45,74 @@ export function openDb(dbPath, opts = {}) {
   return db;
 }
 
+// أعمدة بتتضاف للجداول الموجودة (ترقية قاعدة قديمة من غير فقد بيانات)
+const COLUMN_UPGRADES = [
+  ['act_members', 'member_id_ext', 'TEXT'],
+  ['act_members', 'company_name', 'TEXT'],
+  ['act_members', 'plan_name', 'TEXT'],
+  ['act_members', 'cost_center', 'TEXT'],
+  ['act_members', 'relation_name', 'TEXT'],
+  ['act_members', 'dob', 'TEXT'],
+  ['act_members', 'age', 'INTEGER'],
+  ['act_members', 'limit_all_services', 'INTEGER'],
+  ['act_members', 'due_limit', 'INTEGER'],
+  ['act_members', 'limit_dental', 'INTEGER'],
+  ['act_members', 'limit_optical', 'INTEGER'],
+  ['act_members', 'limit_pregnancy', 'INTEGER'],
+  ['act_members', 'limit_delivery', 'INTEGER'],
+  ['act_members', 'policy_start', 'TEXT'],
+  ['act_members', 'policy_end', 'TEXT'],
+  ['act_claims', 'form_id', 'TEXT'],
+  ['act_claims', 'approval_no', 'TEXT'],
+  ['act_claims', 'visit_no', 'TEXT'],
+  ['act_claims', 'batch_no', 'TEXT'],
+  ['act_claims', 'claim_type', 'TEXT'],
+  ['act_claims', 'service_status', 'TEXT'],
+  ['act_claims', 'service_type', 'TEXT'],
+  ['act_claims', 'act_name', 'TEXT'],
+  ['act_claims', 'drug_category', 'TEXT'],
+  ['act_claims', 'icd_code', 'TEXT'],
+  ['act_claims', 'diagnosis_text', 'TEXT'],
+  ['act_claims', 'comments', 'TEXT'],
+  ['act_claims', 'provider_ext_id', 'TEXT'],
+  ['act_claims', 'provider_type', 'TEXT'],
+  ['act_claims', 'company_name', 'TEXT'],
+  ['act_claims', 'plan_name', 'TEXT'],
+  ['act_claims', 'cost_center', 'TEXT'],
+  ['act_claims', 'relation_name', 'TEXT'],
+  ['act_claims', 'member_id_ext', 'TEXT'],
+  ['act_claims', 'dob', 'TEXT'],
+  ['act_claims', 'age', 'INTEGER'],
+  ['act_claims', 'quantity', 'REAL'],
+  ['act_claims', 'discount_piasters', 'INTEGER'],
+  ['act_claims', 'ins_amount_piasters', 'INTEGER'],
+  ['act_claims', 'client_share_piasters', 'INTEGER'],
+  ['act_claims', 'member_share_piasters', 'INTEGER'],
+  ['act_claims', 'debit_value_piasters', 'INTEGER'],
+  ['act_claims', 'receiving_date', 'TEXT'],
+  ['act_claims', 'eff_date', 'TEXT'],
+  ['act_claims', 'cancel_date', 'TEXT'],
+  ['act_claims', 'is_exception_fund', 'TEXT'],
+  ['act_claims', 'is_from_pef', 'TEXT'],
+  ['act_claims', 'nd_claim_id', 'TEXT'],
+  ['act_claims', 'debit_memo', 'TEXT'],
+  ['act_claims', 'raw', 'TEXT'],
+];
+
 export function migrate(db, schemaPath = path.join(here, 'schema.sql')) {
   const schema = fs.readFileSync(schemaPath, 'utf8');
   if (db.driver === 'pg') {
     for (const st of splitStatements(toPgDdl(schema))) db.exec(`${st};`);
+    for (const [table, column, type] of COLUMN_UPGRADES) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${type.replace(/\bREAL\b/g, 'DOUBLE PRECISION')};`);
+    }
     return;
   }
   db.exec(schema);
+  for (const [table, column, type] of COLUMN_UPGRADES) {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => String(c.name));
+    if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  }
 }
 
 function pgRun(db, sql, params) {

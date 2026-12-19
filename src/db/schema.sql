@@ -189,3 +189,21 @@ CREATE TABLE IF NOT EXISTS act_sessions (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now')),
   expires_at TEXT NOT NULL
 );
+
+-- ===== الشركات داخل المجموعة (من BRANCH_NAME) =====
+CREATE TABLE IF NOT EXISTS act_companies (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  name          TEXT NOT NULL UNIQUE,
+  tax_file_no   TEXT,
+  e_invoice_no  TEXT,
+  settlement_note TEXT,
+  active        INTEGER NOT NULL DEFAULT 1
+);
+
+-- ===== الخطط العلاجية (من BENEFIT_NAME) =====
+CREATE TABLE IF NOT EXISTS act_plans (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT NOT NULL UNIQUE,
+  notes      TEXT,
+  active     INTEGER NOT NULL DEFAULT 1
+);
