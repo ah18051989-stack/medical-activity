@@ -160,3 +160,24 @@ main { margin-inline-start: 244px; padding: 20px 26px 40px; }
   .topbar { flex-direction: column; }
   .filters { width: 100%; flex-wrap: wrap; }
 }
+
+/* ===== الدخول والمستخدمون ===== */
+.auth-body { display: grid; place-items: center; min-height: 100vh; background: linear-gradient(160deg, #0b2b3c, #123c52 60%, #0e7490); padding: 20px; }
+.auth-card { background: #fff; border-radius: 18px; padding: 26px 28px; width: min(420px, 100%); box-shadow: 0 24px 60px rgba(3, 24, 36, .35); }
+.auth-brand { margin-bottom: 14px; }
+.auth-brand b { color: var(--navy); }
+.auth-brand small { color: var(--muted); }
+.auth-card h1 { color: var(--navy); font-size: 20px; margin-bottom: 4px; }
+.auth-card .sub { color: var(--muted); font-size: 12.5px; margin: 0 0 16px; }
+.auth-card form { display: flex; flex-direction: column; gap: 12px; }
+.auth-card label, .stack label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.auth-card input, .stack input, .stack select { font-family: inherit; font-size: 14px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: #fbfdfe; }
+.auth-card button, .stack button { font-family: inherit; font-size: 14px; background: var(--teal); color: #fff; border: 0; padding: 10px; border-radius: 10px; cursor: pointer; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.form-error { background: #fee2e2; color: #991b1b; border-radius: 9px; padding: 9px 12px; font-size: 12.5px; margin-bottom: 12px; }
+.btn-mini { font-family: inherit; font-size: 11.5px; background: #eef2f6; color: #334155; border: 1px solid var(--line); padding: 3px 10px; border-radius: 7px; cursor: pointer; }
+.user-chip { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: rgba(255,255,255,.06); border-radius: 10px; padding: 7px 9px; margin-top: 4px; }
+.user-chip span b { display: block; font-size: 12px; color: #fff; }
+.user-chip span small { font-size: 10px; color: #9fb6c4; }
+.user-chip button { font-family: inherit; font-size: 11px; background: rgba(255,255,255,.12); color: #dbe7ee; border: 0; padding: 4px 9px; border-radius: 7px; cursor: pointer; }
+.user-chip button:hover { background: rgba(255,255,255,.2); }

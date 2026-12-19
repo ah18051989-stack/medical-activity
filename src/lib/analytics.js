@@ -83,8 +83,8 @@ export function overview(db, q, f) {
     WHERE ${w.sql} AND s.category = 'drug' GROUP BY c.service_name_raw ORDER BY amount DESC LIMIT 10`, ...w.params);
 
   const exceptionsByReason = q.all(db, `SELECT e.reason_code, e.reason_text, COUNT(*) AS count, SUM(e.amount_piasters) AS amount
-    FROM act_exceptions e JOIN act_claims c ON c.id = e.claim_id WHERE ${w.sql}
-    GROUP BY e.reason_code, e.reason_text ORDER BY amount DESC`, ...w.params);
+    FROM act_exceptions e LEFT JOIN act_claims c ON c.id = e.claim_id WHERE ${ew.sql}
+    GROUP BY e.reason_code, e.reason_text ORDER BY amount DESC`, ...ew.params);
 
   const budgetByCategory = q.all(db, `SELECT b.category, SUM(b.allocated_piasters) AS allocated FROM act_budgets b
     ${f.contractId ? 'WHERE b.contract_id = ?' : ''} GROUP BY b.category`, ...(f.contractId ? [f.contractId] : []));
@@ -231,7 +231,7 @@ export function limits(db, q, f) {
       FROM act_claims c
       WHERE c.service_date <= ? AND c.status <> 'rejected'
       GROUP BY c.employee_no, c.contract_id
-    ) x ON x.employee_no = l.employee_no
+    ) x ON x.employee_no = l.employee_no AND x.contract_id = l.contract_id
     WHERE 1=1 ${contractFilter}
     GROUP BY l.employee_no
     HAVING COALESCE(SUM(x.spent), 0) > 0

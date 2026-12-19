@@ -189,6 +189,7 @@ export function seedDemo(db, q) {
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
 
   const claims = [];
+  const RANDOM_REASONS = EXCEPTION_REASONS.filter((r) => r.code !== 'over_max_limit');
   const spent = new Map(); // الرقم الوظيفي → إجمالي الاستهلاك
   const addSpend = (no, amt) => spent.set(no, (spent.get(no) || 0) + amt);
 
@@ -220,7 +221,7 @@ export function seedDemo(db, q) {
     const paid = st === 'paid' ? net : st === 'partially_paid' ? Math.round(net * 0.6) : 0;
     const exc = exceptionReason !== null
       ? exceptionReason
-      : (rnd() < (service.category === 'surgery' ? 0.05 : 0.012) ? pick(EXCEPTION_REASONS).code : null);
+      : (rnd() < (service.category === 'surgery' ? 0.05 : 0.012) ? pick(RANDOM_REASONS).code : null);
 
     const serviceDate = new Date(Date.UTC(2026, month - 1, day, ri(8, 17), ri(0, 59)));
     const entered = addDays(serviceDate, ri(0, 3));
@@ -325,16 +326,21 @@ export function seedDemo(db, q) {
 
   // استثناء تجاوز الحد: مرة واحدة لكل موظف تعدّى الحد، بمقدار الزيادة
   let excSeq = claims.length;
+  // بنحسب التجاوز من قاعدة البيانات نفسها (نفس منطق شاشة الحدود) عشان الأرقام تتفق
+  const overRows = q.all(db, `SELECT s.employee_no, s.total, l.lim
+    FROM (SELECT employee_no, SUM(billed_piasters) AS total FROM act_claims WHERE status <> 'rejected' GROUP BY employee_no) s
+    JOIN (SELECT employee_no, SUM(max_limit_piasters) AS lim FROM act_limits GROUP BY employee_no) l ON l.employee_no = s.employee_no
+    WHERE s.total > l.lim`);
   const byNo = new Map(employees.map((e) => [e.no, e]));
-  for (const [no, total] of spent) {
-    if (total <= LIMIT) continue;
-    const emp = byNo.get(no);
+  for (const row of overRows) {
+    const emp = byNo.get(row.employee_no);
+    if (!emp) continue;
     excSeq += 1;
     q.run(db, `INSERT INTO act_exceptions (exception_no, claim_id, employee_no, contract_id, service_id, provider_id, reason_code, reason_text,
       amount_piasters, status, decided_by, decided_at, note)
       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      `EXC-2026-${String(excSeq).padStart(4, '0')}`, null, no, emp.contractId, null, null, 'over_max_limit', 'تجاوز الحد الأقصى للوثيقة',
-      Math.round(total - LIMIT), 'approved', pick(staff.medical_review), '2026-12-15T10:00:00Z', 'الزيادة فوق الحد الأقصى بعد استنفاد الوعاء');
+      `EXC-2026-${String(excSeq).padStart(4, '0')}`, null, row.employee_no, emp.contractId, null, null, 'over_max_limit', 'تجاوز الحد الأقصى للوثيقة',
+      Math.round(Number(row.total) - Number(row.lim)), 'approved', pick(staff.medical_review), '2026-12-15T10:00:00Z', 'الزيادة فوق الحد الأقصى بعد استنفاد الوعاء');
   }
 
   // ===== الميزانية: بتتحسب من الاستهلاك الفعلي مع هوامش مختلفة لكل بند =====

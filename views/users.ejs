@@ -1,0 +1,48 @@
+<%- include('partials/header') %>
+<% if (notice) { %><div class="notice light"><%= notice %></div><% } %>
+<% if (error) { %><div class="notice"><%= error %></div><% } %>
+
+<section class="grid2">
+  <div class="card">
+    <div class="card-head"><h2>الحسابات</h2><span class="src">act_users</span></div>
+    <table class="table">
+      <thead><tr><th>الاسم</th><th>الإيميل</th><th>الدور</th><th>آخر دخول</th><th>الحالة</th><th></th></tr></thead>
+      <tbody>
+        <% data.users.forEach((u) => { %>
+          <tr>
+            <td><b><%= u.full_name %></b><%= Number(u.id) === Number(user.id) ? ' (أنت)' : '' %></td>
+            <td class="mono"><%= u.email %></td>
+            <td><%= roles[u.role] || u.role %></td>
+            <td><%= u.last_login_at ? fmt.dateAr(u.last_login_at) : '—' %></td>
+            <td><span class="pill <%= Number(u.active) ? 'approved' : 'rejected' %>"><%= Number(u.active) ? 'شغال' : 'مقفول' %></span></td>
+            <td>
+              <form method="post" action="/users/<%= u.id %>/active">
+                <button class="btn-mini" type="submit"><%= Number(u.active) ? 'اقفل' : 'افتح' %></button>
+              </form>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>حساب جديد</h2><span class="src">POST /users</span></div>
+    <form class="stack" method="post" action="/users">
+      <label>الاسم <input type="text" name="full_name" required></label>
+      <label>الإيميل <input type="email" name="email" required></label>
+      <label>كلمة المرور <input type="password" name="password" minlength="8" required></label>
+      <label>الدور
+        <select name="role">
+          <option value="manager">مدير النشاط — كل الشاشات ما عدا المستخدمين</option>
+          <option value="analyst">محلل — لوحة، ميزانية، حدود، موظفين، أدوية، مقدمون، مصادر</option>
+          <option value="admin">مسؤول النظام — كل حاجة + المستخدمين</option>
+        </select>
+      </label>
+      <button type="submit">إنشاء الحساب</button>
+    </form>
+    <p class="caption">كلمات المرور بتتخزن مشفّرة بـscrypt، ومفيش طريقة لاستخراجها من المنصة.</p>
+  </div>
+</section>
+
+<%- include('partials/footer') %>

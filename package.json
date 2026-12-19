@@ -1,6 +1,6 @@
 {
   "name": "medical-activity",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "منصة إدارة النشاط الطبي — داشبورد وتحليل أداء لإدارة الخدمة الطبية الذاتية لعلاج العاملين",

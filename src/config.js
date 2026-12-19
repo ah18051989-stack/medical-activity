@@ -10,6 +10,6 @@ export const config = {
   // قاعدة منصة الرعاية (اختياري): لو موجودة، الشاشات تقدر تقرأ منها الكليمز والباتشات مباشرة
   careDatabaseUrl: process.env.CARE_DATABASE_URL || '',
   appName: 'منصة إدارة النشاط الطبي',
-  version: '0.1.0',
+  version: '0.2.0',
   currency: 'ج.م',
 };

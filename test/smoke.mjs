@@ -4,6 +4,7 @@ import { openDb, migrate, q, tx } from '../src/db/index.js';
 import { seedDemo } from '../src/db/seed.js';
 import { createApp } from '../src/app.js';
 import * as A from '../src/lib/analytics.js';
+import { ensureAdmin, createSession } from '../src/lib/auth.js';
 
 const db = openDb(':memory:');
 migrate(db);
@@ -35,6 +36,8 @@ test('المؤشرات الأساسية متسقة', () => {
   assert.equal(o.monthlyFull.reduce((s, m) => s + m.value, 0), o.totals.billed);
   const sum = o.bySector.reduce((s, x) => s + Number(x.amount), 0);
   assert.equal(sum, o.totals.billed, 'مجموع القطاعين = الإجمالي');
+  const excSum = o.exceptionsByReason.reduce((s, x) => s + Number(x.count), 0);
+  assert.equal(excSum, o.totals.exceptions, 'عدد الاستثناءات في اللوحة = تفصيل الأسباب');
 });
 
 test('فلتر العقد بيقلّل الأرقام', () => {
@@ -43,14 +46,22 @@ test('فلتر العقد بيقلّل الأرقام', () => {
   assert.ok(one.totals.billed > 0 && one.totals.billed < all.totals.billed);
 });
 
-test('الحدود بتتحسب على مدة الوثيقة', () => {
+test('الحدود واقعية: الأغلب داخل الحد وقليل فوقه', () => {
   const data = A.limits(db, q, A.filters(db, q, {}));
-  assert.ok(data.rows.length > 0);
-  for (const r of data.rows) {
-    assert.ok(Number(r.limit_amount) > 0, 'لكل موظف حد');
-    assert.ok(Number(r.spent) > 0);
-  }
-  assert.ok(data.over.length + data.near.length <= data.rows.length);
+  assert.ok(data.rows.length > 1000);
+  const total = data.rows.length;
+  assert.ok(data.over.length > 0, 'في ناس تعدّت الحد');
+  assert.ok(data.over.length / total < 0.05, 'المتجاوزين أقل من ٥٪');
+  assert.ok(data.near.length > 0, 'في ناس قرب الحد');
+  const inside = total - data.over.length - data.near.length;
+  assert.ok(inside / total > 0.85, 'الأغلب داخل الحد');
+  for (const r of data.rows) assert.ok(Number(r.limit_amount) > 0);
+});
+
+test('استثناءات تجاوز الحد متسقة مع شاشة الحدود', () => {
+  const over = A.limits(db, q, A.filters(db, q, {})).over.length;
+  const rows = q.get(db, "SELECT COUNT(*) AS c FROM act_exceptions WHERE reason_code = 'over_max_limit'");
+  assert.ok(Math.abs(Number(rows.c) - over) <= 2, `استثناءات التجاوز ${rows.c} مقابل ${over}`);
 });
 
 test('أداء الإدارات بيرجّع الخمس إدارات', () => {
@@ -59,21 +70,40 @@ test('أداء الإدارات بيرجّع الخمس إدارات', () => {
   for (const r of data.rows) assert.ok(Number(r.volume) > 0, r.name);
 });
 
-test('كل الشاشات بترد 200', async () => {
+test('الدخول مطلوب، وبعد الدخول كل الشاشات بترد 200، والمحلل ممنوع من المستخدمين', async () => {
+  ensureAdmin(db, { email: 'admin@test.local', password: 'TestPass1234' });
   const app = createApp(db);
   const server = app.listen(0);
   await new Promise((r) => server.once('listening', r));
   const base = `http://127.0.0.1:${server.address().port}`;
-  const pages = ['/', '/budget', '/sector', '/exceptions', '/limits', '/employees', '/drugs', '/departments', '/providers', '/sources'];
+  const form = { 'content-type': 'application/x-www-form-urlencoded' };
+
+  const anon = await fetch(base + '/', { redirect: 'manual' });
+  assert.equal(anon.status, 302, 'من غير دخول بيحوّل لتسجيل الدخول');
+
+  const bad = await fetch(base + '/login', { method: 'POST', headers: form, body: 'email=admin%40test.local&password=wrong' });
+  assert.equal(bad.status, 401, 'باسورد غلط بيترفض');
+
+  const login = await fetch(base + '/login', { method: 'POST', headers: form, body: 'email=admin%40test.local&password=TestPass1234', redirect: 'manual' });
+  assert.equal(login.status, 302);
+  const cookie = String(login.headers.get('set-cookie')).split(';')[0];
+  assert.ok(cookie.startsWith('ma_session='));
+
+  const pages = ['/', '/budget', '/sector', '/exceptions', '/limits', '/employees', '/drugs', '/departments', '/providers', '/sources', '/users'];
   for (const p of pages) {
-    const res = await fetch(base + p);
+    const res = await fetch(base + p, { headers: { cookie } });
     assert.equal(res.status, 200, p);
-    const html = await res.text();
-    assert.ok(html.includes('إدارة النشاط الطبي'), p);
+    assert.ok((await res.text()).includes('إدارة النشاط الطبي'), p);
   }
+
+  q.run(db, "INSERT INTO act_users (email, password_hash, full_name, role) VALUES ('analyst@test.local','x','محلل','analyst')");
+  const analyst = q.get(db, "SELECT id FROM act_users WHERE email = 'analyst@test.local'");
+  const session = createSession(db, Number(analyst.id));
+  const forbidden = await fetch(base + '/users', { headers: { cookie: `ma_session=${session.token}` } });
+  assert.equal(forbidden.status, 403, 'المحلل ممنوع من شاشة المستخدمين');
+
   const health = await fetch(base + '/healthz');
   assert.equal(health.status, 200);
-  const body = await health.json();
-  assert.equal(body.ok, true);
+  assert.equal((await health.json()).ok, true);
   server.close();
 });

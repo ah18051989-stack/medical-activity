@@ -22,6 +22,10 @@
   <div class="side-foot">
     <% if (meta.demo) { %><span class="badge demo">بيانات تجريبية</span><% } %>
     <small>حتى <%= fmt.dateAr(meta.as_of) %> · v<%= config.version %></small>
+    <div class="user-chip">
+      <span><b><%= user.name %></b><small><%= roles[user.role] || user.role %></small></span>
+      <form method="post" action="/logout"><button type="submit" title="تسجيل الخروج">خروج</button></form>
+    </div>
   </div>
 </aside>
 <main>

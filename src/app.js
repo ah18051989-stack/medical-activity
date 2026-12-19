@@ -6,6 +6,10 @@ import { config } from './config.js';
 import * as A from './lib/analytics.js';
 import * as fmt from './lib/fmt.js';
 import * as charts from './lib/charts.js';
+import {
+  userFromRequest, createSession, sessionCookie, clearCookie, destroySession,
+  hashPassword, verifyPassword, canSee, ROLES, ROLE_PAGES,
+} from './lib/auth.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
@@ -21,6 +25,7 @@ export const NAV = [
   { href: '/departments', label: 'أداء الإدارات', icon: '⚙' },
   { href: '/providers', label: 'مقدمو الخدمة', icon: '⌂' },
   { href: '/sources', label: 'مصادر الأرقام', icon: 'ⓘ' },
+  { href: '/users', label: 'المستخدمون', icon: '☗' },
 ];
 
 export function createApp(db) {
@@ -28,76 +33,100 @@ export function createApp(db) {
   app.set('view engine', 'ejs');
   app.set('views', path.join(root, 'views'));
   app.use(express.static(path.join(root, 'public')));
+  app.use(express.urlencoded({ extended: false }));
 
   app.locals.fmt = fmt;
   app.locals.charts = charts;
   app.locals.config = config;
-  app.locals.nav = NAV;
-
-  app.use((req, res, next) => {
-    const f = A.filters(db, q, req.query);
-    const meta = Object.fromEntries(q.all(db, 'SELECT key, value FROM act_meta').map((r) => [r.key, r.value]));
-    f.asOf = meta.as_of || '2026-12-19';
-    res.locals.f = f;
-    res.locals.path = req.path;
-    res.locals.meta = meta;
-    res.locals.query = req.query;
-    next();
-  });
+  app.locals.roles = ROLES;
 
   app.get('/healthz', (req, res) => {
     const row = q.get(db, 'SELECT COUNT(*) AS c FROM act_claims');
     res.json({ ok: true, version: config.version, driver: db.driver, claims: Number(row.c) });
   });
 
-  app.get('/', (req, res) => {
-    const data = A.overview(db, q, res.locals.f);
-    res.render('overview', { title: 'لوحة النشاط', data });
+  // ===== الدخول =====
+  app.get('/login', (req, res) => {
+    const user = userFromRequest(db, req);
+    if (user) return res.redirect('/');
+    res.render('login', { title: 'تسجيل الدخول', error: req.query.error ? 'الإيميل أو كلمة المرور مش مظبوطين' : null });
   });
 
-  app.get('/budget', (req, res) => {
-    const data = A.budgetVsActual(db, q, res.locals.f);
-    res.render('budget', { title: 'الميزانية مقابل الفعلي', data });
+  app.post('/login', (req, res) => {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const password = String(req.body.password || '');
+    const user = q.get(db, 'SELECT * FROM act_users WHERE lower(email) = ? AND active = 1', email);
+    if (!user || !verifyPassword(password, user.password_hash)) {
+      return res.status(401).render('login', { title: 'تسجيل الدخول', error: 'الإيميل أو كلمة المرور مش مظبوطين' });
+    }
+    const session = createSession(db, Number(user.id));
+    q.run(db, 'UPDATE act_users SET last_login_at = ? WHERE id = ?', new Date().toISOString(), Number(user.id));
+    res.setHeader('Set-Cookie', sessionCookie(session.token, session.expires));
+    res.redirect('/');
   });
 
-  app.get('/sector', (req, res) => {
-    const data = A.sectorAnalysis(db, q, res.locals.f);
-    res.render('sector', { title: 'داخل وخارج القطاع الطبي', data });
+  app.post('/logout', (req, res) => {
+    destroySession(db, req);
+    res.setHeader('Set-Cookie', clearCookie());
+    res.redirect('/login');
   });
 
-  app.get('/exceptions', (req, res) => {
-    const data = A.exceptions(db, q, res.locals.f);
-    res.render('exceptions', { title: 'الاستثناءات خارج لائحة العلاج', data });
+  // ===== حماية كل الصفحات =====
+  app.use((req, res, next) => {
+    const user = userFromRequest(db, req);
+    if (!user) return res.redirect('/login');
+    if (!canSee(user.role, req.path)) {
+      return res.status(403).render('403', { title: 'مش مسموح', user, nav: [], f: null, meta: {}, path: req.path, query: req.query });
+    }
+    const f = A.filters(db, q, req.query);
+    const meta = Object.fromEntries(q.all(db, 'SELECT key, value FROM act_meta').map((r) => [r.key, r.value]));
+    f.asOf = meta.as_of || '2026-12-19';
+    res.locals.f = f;
+    res.locals.meta = meta;
+    res.locals.user = user;
+    res.locals.path = req.path;
+    res.locals.query = req.query;
+    res.locals.nav = NAV.filter((n) => canSee(user.role, n.href));
+    next();
   });
 
-  app.get('/limits', (req, res) => {
-    const data = A.limits(db, q, res.locals.f);
-    res.render('limits', { title: 'الحدود لكل موظف', data });
+  app.get('/', (req, res) => res.render('overview', { title: 'لوحة النشاط', data: A.overview(db, q, res.locals.f) }));
+  app.get('/budget', (req, res) => res.render('budget', { title: 'الميزانية مقابل الفعلي', data: A.budgetVsActual(db, q, res.locals.f) }));
+  app.get('/sector', (req, res) => res.render('sector', { title: 'داخل وخارج القطاع الطبي', data: A.sectorAnalysis(db, q, res.locals.f) }));
+  app.get('/exceptions', (req, res) => res.render('exceptions', { title: 'الاستثناءات خارج لائحة العلاج', data: A.exceptions(db, q, res.locals.f) }));
+  app.get('/limits', (req, res) => res.render('limits', { title: 'الحدود لكل موظف', data: A.limits(db, q, res.locals.f) }));
+  app.get('/employees', (req, res) => res.render('employees', { title: 'أعلى الموظفين استهلاكًا', data: A.topEmployees(db, q, res.locals.f) }));
+  app.get('/drugs', (req, res) => res.render('drugs', { title: 'استهلاك الأدوية', data: A.drugs(db, q, res.locals.f) }));
+  app.get('/departments', (req, res) => res.render('departments', { title: 'أداء الإدارات', data: A.departments(db, q, res.locals.f) }));
+  app.get('/providers', (req, res) => res.render('providers', { title: 'أداء مقدمي الخدمة', data: A.providerPerformance(db, q, res.locals.f) }));
+  app.get('/sources', (req, res) => res.render('sources', { title: 'مصادر الأرقام', data: A.sources(db, q) }));
+
+  // ===== المستخدمون (للمسؤول بس) =====
+  app.get('/users', (req, res) => {
+    const users = q.all(db, 'SELECT id, email, full_name, role, active, last_login_at, created_at FROM act_users ORDER BY id');
+    res.render('users', { title: 'المستخدمون والصلاحيات', data: { users }, notice: req.query.ok ? 'تم إنشاء الحساب' : null, error: req.query.error || null });
   });
 
-  app.get('/employees', (req, res) => {
-    const data = A.topEmployees(db, q, res.locals.f);
-    res.render('employees', { title: 'أعلى الموظفين استهلاكًا', data });
+  app.post('/users', (req, res) => {
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const name = String(req.body.full_name || '').trim();
+    const role = String(req.body.role || 'analyst');
+    const password = String(req.body.password || '');
+    if (!email || !name || password.length < 8 || !ROLES[role]) {
+      return res.redirect('/users?error=' + encodeURIComponent('لازم إيميل واسم وكلمة مرور ٨ حروف على الأقل ودور صحيح'));
+    }
+    if (q.get(db, 'SELECT id FROM act_users WHERE lower(email) = ?', email)) {
+      return res.redirect('/users?error=' + encodeURIComponent('الإيميل ده مستخدم بالفعل'));
+    }
+    q.run(db, 'INSERT INTO act_users (email, password_hash, full_name, role) VALUES (?,?,?,?)', email, hashPassword(password), name, role);
+    res.redirect('/users?ok=1');
   });
 
-  app.get('/drugs', (req, res) => {
-    const data = A.drugs(db, q, res.locals.f);
-    res.render('drugs', { title: 'استهلاك الأدوية', data });
-  });
-
-  app.get('/departments', (req, res) => {
-    const data = A.departments(db, q, res.locals.f);
-    res.render('departments', { title: 'أداء الإدارات', data });
-  });
-
-  app.get('/providers', (req, res) => {
-    const data = A.providerPerformance(db, q, res.locals.f);
-    res.render('providers', { title: 'أداء مقدمي الخدمة', data });
-  });
-
-  app.get('/sources', (req, res) => {
-    const data = A.sources(db, q);
-    res.render('sources', { title: 'مصادر الأرقام', data });
+  app.post('/users/:id/active', (req, res) => {
+    const id = Number(req.params.id);
+    if (id === Number(res.locals.user.id)) return res.redirect('/users?error=' + encodeURIComponent('مش ممكن تقفل حسابك انت'));
+    q.run(db, 'UPDATE act_users SET active = CASE WHEN active = 1 THEN 0 ELSE 1 END WHERE id = ?', id);
+    res.redirect('/users');
   });
 
   app.use((req, res) => res.status(404).render('404', { title: 'الصفحة مش موجودة' }));
