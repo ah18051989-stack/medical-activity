@@ -56,8 +56,9 @@ export function createSession(db, userId) {
   return { token, csrf, expires };
 }
 
-export function sessionCookie(token, expires) {
-  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax; Expires=${new Date(expires).toUTCString()}`;
+export function sessionCookie(token, expires, { secure = false } = {}) {
+  // Secure على HTTPS (Render) بس؛ محليًا على http بيتشال عشان الدخول يشتغل في التجربة
+  return `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Lax${secure ? '; Secure' : ''}; Expires=${new Date(expires).toUTCString()}`;
 }
 
 export function clearCookie() {

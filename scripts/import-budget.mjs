@@ -2,7 +2,7 @@
 //   node scripts/import-budget.mjs "/downloads/Budget 2026.xlsx" [--year 2026] [--dry-run]
 // البنود بتتخزن بأسمائها زي ما هي في الملف، والربط بعقد بيتم بعدين من شاشة الميزانية
 // (أو بـ --bind "اسم البند=CODE" لما يتأكد).
-import XLSX from 'xlsx';
+import { readBudgetFile, checkTotals, isTotalLabel, norm } from '../src/lib/budget-file.js';
 import { config } from '../src/config.js';
 import { openDb, migrate, q, tx } from '../src/db/index.js';
 
@@ -15,53 +15,17 @@ const binds = args.filter((a) => a.startsWith('--bind')).map((a) => (a.includes(
 
 if (!file) { console.error('لازم مسار الملف'); process.exit(1); }
 
-const MONTHS = ['يناير', 'فبراير', 'مارس', 'ابريل', 'مايو', 'يونيو', 'يوليو', 'اغسطس', 'سبتمبر', 'اكتوبر', 'نوفمبر', 'ديسمبر'];
-const norm = (s) => String(s ?? '').trim().replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').toLowerCase();
-
-export function readBudgetFile(filePath) {
-  const wb = XLSX.readFile(filePath, { raw: true });
-  const out = [];
-  for (const name of wb.SheetNames) {
-    const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: true });
-    if (!rows.length) continue;
-    // صف العناوين: فيه أسماء شهور
-    let headerIdx = -1;
-    rows.slice(0, 10).forEach((r, i) => {
-      const hits = r.filter((c) => MONTHS.some((m) => norm(c) === norm(m))).length;
-      if (hits >= 6 && headerIdx < 0) headerIdx = i;
-    });
-    if (headerIdx < 0) continue;
-    const header = rows[headerIdx].map(norm);
-    const monthCols = MONTHS.map((m) => header.indexOf(norm(m)));
-    const totalCol = header.findIndex((h) => /اجمالي|total/.test(h));
-    const lines = [];
-    for (const row of rows.slice(headerIdx + 1)) {
-      const label = String(row[0] ?? '').trim();
-      if (!label) continue;
-      const months = monthCols.map((c) => (c >= 0 ? Math.round(Number(String(row[c] ?? 0).toString().replace(/[^0-9.\-]/g, '')) * 100) : 0));
-      const total = totalCol >= 0 ? Math.round(Number(String(row[totalCol] ?? 0).toString().replace(/[^0-9.\-]/g, '')) * 100) : months.reduce((a, b) => a + b, 0);
-      // «الاجمالى» بتتكتب بألف مقصورة، فبنقارن بعد التطبيع
-      const isTotal = /اجمالي|total/i.test(norm(label));
-      lines.push({ label, months, total, isTotal });
-    }
-    if (lines.length) out.push({ sheet: name, lines });
-  }
-  return out;
-}
-
 const sheets = readBudgetFile(file);
 if (!sheets.length) { console.error('مفيش شيت فيه صف شهور'); process.exit(1); }
 const { sheet, lines } = sheets.sort((a, b) => b.lines.length - a.lines.length)[0];
-const dataLines = lines.filter((l) => !l.isTotal);
-const grand = lines.find((l) => l.isTotal);
+const check = checkTotals(lines);
+const dataLines = check.dataLines;
+const grand = check.grand;
 
 // فحص إجباري: مجموع البنود لازم يساوي صف الإجمالي — لو اختلف، فيه صف متكرر أو صف إجمالي مش متعرّف عليه
-if (grand) {
-  const sum = dataLines.reduce((s, l) => s + l.total, 0);
-  if (Math.abs(sum - grand.total) > 100) {
-    console.error(`مجموع البنود ${(sum / 100).toFixed(2)} لا يساوي الإجمالي ${(grand.total / 100).toFixed(2)} — الفرق ${((sum - grand.total) / 100).toFixed(2)}`);
-    if (!args.includes('--allow-mismatch')) process.exit(2);
-  }
+if (!check.ok) {
+  console.error(`مجموع البنود ${(check.sum / 100).toFixed(2)} لا يساوي الإجمالي ${(grand.total / 100).toFixed(2)} — الفرق ${(check.diff / 100).toFixed(2)}`);
+  if (!args.includes('--allow-mismatch')) process.exit(2);
 }
 
 console.log(JSON.stringify({
@@ -81,7 +45,7 @@ const result = tx(db, () => {
   let written = 0;
   // تنظيف أي صفوف إجمالي قديمة اتحفظت بالغلط كبند (نسخة قديمة من المستورد)
   const stale = q.all(db, 'SELECT DISTINCT row_label FROM act_budget_months WHERE year = ?', year)
-    .map((r) => r.row_label).filter((l) => /اجمالي|total/i.test(norm(l)));
+    .map((r) => r.row_label).filter((l) => isTotalLabel(l));
   for (const l of stale) q.run(db, 'DELETE FROM act_budget_months WHERE row_label = ? AND year = ?', l, year);
   for (const l of dataLines) {
     for (let m = 0; m < 12; m++) {

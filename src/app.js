@@ -36,6 +36,8 @@ export const NAV = [
 
 export function createApp(db) {
   const app = express();
+  // خلف بروكسي Render: عشان req.ip و req.secure يبقوا صح
+  app.set('trust proxy', 1);
   app.set('view engine', 'ejs');
   app.set('views', path.join(root, 'views'));
   app.use(express.static(path.join(root, 'public')));
@@ -58,16 +60,32 @@ export function createApp(db) {
     res.render('login', { title: 'تسجيل الدخول', error: req.query.error ? 'الإيميل أو كلمة المرور مش مظبوطين' : null });
   });
 
+  // حد لمحاولات الدخول الغلط: ١٠ محاولات كل ربع ساعة لنفس الإيميل ونفس العنوان
+  const loginFails = new Map();
+  const LOGIN_MAX_FAILS = 10;
+  const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+
   app.post('/login', (req, res) => {
     const email = String(req.body.email || '').trim().toLowerCase();
     const password = String(req.body.password || '');
+    const failKey = `${req.ip || ''}|${email}`;
+    const now = Date.now();
+    const rec = loginFails.get(failKey);
+    if (rec && rec.n >= LOGIN_MAX_FAILS && now - rec.first < LOGIN_WINDOW_MS) {
+      return res.status(429).render('login', { title: 'تسجيل الدخول', error: 'محاولات دخول كتير غلط — استنى ربع ساعة وجرب تاني' });
+    }
     const user = q.get(db, 'SELECT * FROM act_users WHERE lower(email) = ? AND active = 1', email);
     if (!user || !verifyPassword(password, user.password_hash)) {
+      if (!rec || now - rec.first >= LOGIN_WINDOW_MS) loginFails.set(failKey, { n: 1, first: now });
+      else rec.n += 1;
       return res.status(401).render('login', { title: 'تسجيل الدخول', error: 'الإيميل أو كلمة المرور مش مظبوطين' });
     }
+    loginFails.delete(failKey);
     const session = createSession(db, Number(user.id));
     q.run(db, 'UPDATE act_users SET last_login_at = ? WHERE id = ?', new Date().toISOString(), Number(user.id));
-    res.setHeader('Set-Cookie', sessionCookie(session.token, session.expires));
+    // الكوكي Secure على HTTPS بس، عشان التجربة المحلية على http تفضل شغالة
+    const isHttps = req.secure || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+    res.setHeader('Set-Cookie', sessionCookie(session.token, session.expires, { secure: isHttps }));
     res.redirect('/');
   });
 
