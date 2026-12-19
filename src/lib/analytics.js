@@ -19,6 +19,18 @@ function whereClause(f, alias = 'c') {
 
 const n = (x) => Number(x || 0);
 
+// فلتر الاستثناءات: بالعقد، وبالشهر (تاريخ الخدمة، ولو الاستثناء مش مربوط بمطالبة بنستخدم تاريخ القرار)
+function exceptionWhere(f, alias = 'e') {
+  const { fromYear, fromMonth, toYear, toMonth } = monthRange(f);
+  const fromDate = `${fromYear}-${String(fromMonth).padStart(2, '0')}-01`;
+  const lastDay = new Date(Date.UTC(toYear, toMonth, 0)).getUTCDate();
+  const toDate = `${toYear}-${String(toMonth).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+  const parts = [`COALESCE(c.service_date, substr(${alias}.decided_at, 1, 10)) BETWEEN ? AND ?`];
+  const params = [fromDate, toDate];
+  if (f.contractId) { parts.push(`${alias}.contract_id = ?`); params.push(Number(f.contractId)); }
+  return { sql: parts.join(' AND '), params };
+}
+
 export function filters(db, q, query) {
   const contracts = q.all(db, 'SELECT id, code, name, region, period_start, period_end, budget_piasters, max_limit_piasters FROM act_contracts ORDER BY id');
   const from = query.from && /^\d{4}-\d{2}$/.test(query.from) ? query.from : '2026-01';
@@ -33,9 +45,12 @@ export function overview(db, q, f) {
       SUM(c.billed_piasters) AS billed, SUM(c.approved_piasters) AS approved, SUM(c.paid_piasters) AS paid,
       SUM(c.patient_share_piasters) AS patient_share, SUM(c.deduction_piasters) AS deductions,
       SUM(CASE WHEN c.status = 'rejected' THEN 1 ELSE 0 END) AS rejected,
-      SUM(CASE WHEN c.exception_reason IS NOT NULL THEN 1 ELSE 0 END) AS exceptions,
-      SUM(CASE WHEN c.exception_reason IS NOT NULL THEN c.billed_piasters ELSE 0 END) AS exceptions_amount
+      0 AS exceptions, 0 AS exceptions_amount
     FROM act_claims c WHERE ${w.sql}`, ...w.params);
+
+  const ew = exceptionWhere(f);
+  const exc = q.get(db, `SELECT COUNT(*) AS c, COALESCE(SUM(e.amount_piasters), 0) AS amt
+    FROM act_exceptions e LEFT JOIN act_claims c ON c.id = e.claim_id WHERE ${ew.sql}`, ...ew.params);
 
   const membersTotal = q.get(db, `SELECT COUNT(*) AS c FROM act_members m ${f.contractId ? 'WHERE m.contract_id = ?' : ''}`, ...(f.contractId ? [f.contractId] : []));
 
@@ -89,8 +104,8 @@ export function overview(db, q, f) {
       deductions: n(totals.deductions),
       rejected: n(totals.rejected),
       rejectionRate: claimsCount ? n(totals.rejected) / claimsCount : 0,
-      exceptions: n(totals.exceptions),
-      exceptionsAmount: n(totals.exceptions_amount),
+      exceptions: n(exc.c),
+      exceptionsAmount: n(exc.amt),
       budget: budgetForPeriod,
       utilization: budgetForPeriod ? n(totals.billed) / budgetForPeriod : 0,
       costPerMember: n(membersTotal.c) ? n(totals.billed) / n(membersTotal.c) : 0,
@@ -183,19 +198,20 @@ export function sectorAnalysis(db, q, f) {
 // ===== ٤) الاستثناءات =====
 export function exceptions(db, q, f) {
   const w = whereClause(f);
+  const ew = exceptionWhere(f);
   const byReason = q.all(db, `SELECT e.reason_code, e.reason_text, COUNT(*) AS count, SUM(e.amount_piasters) AS amount,
       SUM(CASE WHEN e.status = 'approved' THEN 1 ELSE 0 END) AS approved, SUM(CASE WHEN e.status = 'pending' THEN 1 ELSE 0 END) AS pending
-    FROM act_exceptions e JOIN act_claims c ON c.id = e.claim_id WHERE ${w.sql}
-    GROUP BY e.reason_code, e.reason_text ORDER BY amount DESC`, ...w.params);
+    FROM act_exceptions e LEFT JOIN act_claims c ON c.id = e.claim_id WHERE ${ew.sql}
+    GROUP BY e.reason_code, e.reason_text ORDER BY amount DESC`, ...ew.params);
   const rows = q.all(db, `SELECT e.exception_no, e.employee_no, c.member_name, ct.name AS contract, s.name AS service,
       p.name AS provider, e.reason_text, e.amount_piasters, e.status, e.decided_at, st.name AS decided_by, c.service_date
     FROM act_exceptions e
-    JOIN act_claims c ON c.id = e.claim_id
+    LEFT JOIN act_claims c ON c.id = e.claim_id
     LEFT JOIN act_contracts ct ON ct.id = e.contract_id
     LEFT JOIN act_services s ON s.id = e.service_id
     LEFT JOIN act_providers p ON p.id = e.provider_id
     LEFT JOIN act_staff st ON st.id = e.decided_by
-    WHERE ${w.sql} ORDER BY e.amount_piasters DESC LIMIT 200`, ...w.params);
+    WHERE ${ew.sql} ORDER BY e.amount_piasters DESC LIMIT 200`, ...ew.params);
   return { byReason, rows };
 }
 
@@ -219,8 +235,7 @@ export function limits(db, q, f) {
     WHERE 1=1 ${contractFilter}
     GROUP BY l.employee_no
     HAVING COALESCE(SUM(x.spent), 0) > 0
-    ORDER BY (COALESCE(SUM(x.spent), 0) * 1.0 / NULLIF(SUM(l.max_limit_piasters), 0)) DESC
-    LIMIT 200`, asof, ...params);
+    ORDER BY (COALESCE(SUM(x.spent), 0) * 1.0 / NULLIF(SUM(l.max_limit_piasters), 0)) DESC`, asof, ...params);
   const over = rows.filter((r) => n(r.spent) > n(r.limit_amount));
   const near = rows.filter((r) => n(r.spent) <= n(r.limit_amount) && n(r.spent) / Math.max(1, n(r.limit_amount)) >= 0.8);
   const crossContract = rows.filter((r) => n(r.contracts) > 1);
@@ -234,7 +249,7 @@ export function topEmployees(db, q, f) {
       SUM(c.billed_piasters) AS amount, COUNT(*) AS claims,
       SUM(CASE WHEN c.care_type = 'chronic' THEN c.billed_piasters ELSE 0 END) AS chronic_amount,
       SUM(CASE WHEN c.sector = 'internal' THEN c.billed_piasters ELSE 0 END) AS internal_amount,
-      SUM(CASE WHEN c.exception_reason IS NOT NULL THEN 1 ELSE 0 END) AS exceptions,
+      (SELECT COUNT(*) FROM act_exceptions e WHERE e.employee_no = c.employee_no) AS exceptions,
       MAX(c.service_date) AS last_service
     FROM act_claims c LEFT JOIN act_contracts ct ON ct.id = c.contract_id
     WHERE ${w.sql} GROUP BY c.employee_no ORDER BY amount DESC LIMIT 100`, ...w.params);

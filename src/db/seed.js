@@ -35,9 +35,9 @@ export const EXCEPTION_REASONS = [
 ];
 
 const CONTRACTS = [
-  { code: 'CAIRO', name: 'وثيقة القاهرة', region: 'القاهرة', administrator: 'Medright', period_start: '2026-07-01', period_end: '2027-06-30', budget: 40_000_000_00, limit: 25_000_00, weight: 0.42 },
-  { code: 'SAID', name: 'وثيقة الصعيد', region: 'الصعيد', administrator: 'Medright', period_start: '2026-07-01', period_end: '2027-06-30', budget: 17_000_000_00, limit: 18_000_00, weight: 0.22 },
-  { code: 'DELTA', name: 'وثيقة الدلتا', region: 'الدلتا', administrator: 'NiceDeer', period_start: '2026-05-01', period_end: '2027-04-30', budget: 25_000_000_00, limit: 20_000_00, weight: 0.36 },
+  { code: 'CAIRO', name: 'وثيقة القاهرة', region: 'القاهرة', administrator: 'Medright', period_start: '2026-07-01', period_end: '2027-06-30', budget: 40_000_000_00, limit: 250_000_00, weight: 0.42 },
+  { code: 'SAID', name: 'وثيقة الصعيد', region: 'الصعيد', administrator: 'Medright', period_start: '2026-07-01', period_end: '2027-06-30', budget: 17_000_000_00, limit: 250_000_00, weight: 0.22 },
+  { code: 'DELTA', name: 'وثيقة الدلتا', region: 'الدلتا', administrator: 'NiceDeer', period_start: '2026-05-01', period_end: '2027-04-30', budget: 25_000_000_00, limit: 250_000_00, weight: 0.36 },
 ];
 
 const INTERNAL_PROVIDERS = [
@@ -175,7 +175,7 @@ export function seedDemo(db, q) {
   }
 
   // ===== المطالبات =====
-  // ٢٠٪ من الموظفين بيستهلكوا ٦٥٪ من القيمة (توزيع واقعي)
+  const LIMIT = 250_000_00; // الحد الأقصى للفرد في مدة الوثيقة
   const heavy = new Set();
   while (heavy.size < Math.round(EMP_COUNT * 0.05)) heavy.add(employees[ri(0, EMP_COUNT - 1)].no);
 
@@ -189,62 +189,125 @@ export function seedDemo(db, q) {
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
 
   const claims = [];
+  const spent = new Map(); // الرقم الوظيفي → إجمالي الاستهلاك
+  const addSpend = (no, amt) => spent.set(no, (spent.get(no) || 0) + amt);
+
+  const providerFor = (emp) => {
+    const internal = providers.filter((p) => p.sector === 'internal' && p.region === emp.contract.region);
+    const external = providers.filter((p) => p.sector === 'external' && p.region === emp.contract.region);
+    if (rnd() < 0.34 && internal.length) return pick(internal);
+    return external.length ? pick(external) : pick(providers);
+  };
+
+  const weightedPick = (pool) => {
+    const total = pool.reduce((a, x) => a + x.weight, 0);
+    let w = rnd() * total;
+    for (const x of pool) { w -= x.weight; if (w <= 0) return x; }
+    return pool[0];
+  };
+
+  // مطالبة واحدة كاملة: القيمة، الحالة، القطاع، والمراحل والتواريخ
+  const writeClaim = (emp, service, month, day, { contractId = emp.contractId, status = null, exceptionReason = null } = {}) => {
+    const provider = providerFor(emp);
+    const variance = 0.85 + rnd() * 0.5;
+    const billed = Math.round(service.price * variance * 2.2 * (service.category === 'surgery' ? (0.9 + rnd() * 0.35) : 1));
+    const isRejected = rnd() < 0.042;
+    const deduction = isRejected ? 0 : Math.round(billed * (rnd() < 0.18 ? rnd() * 0.12 : 0));
+    const approved = isRejected ? 0 : billed;
+    const patientShare = isRejected ? 0 : Math.round(approved * (service.category === 'drug' ? 0.15 : 0.10));
+    const net = Math.max(0, approved - deduction - patientShare);
+    const st = status || (isRejected ? 'rejected' : (month === 12 && rnd() < 0.35 ? (rnd() < 0.5 ? 'received' : 'calculated') : (rnd() < 0.08 ? 'partially_paid' : 'paid')));
+    const paid = st === 'paid' ? net : st === 'partially_paid' ? Math.round(net * 0.6) : 0;
+    const exc = exceptionReason !== null
+      ? exceptionReason
+      : (rnd() < (service.category === 'surgery' ? 0.05 : 0.012) ? pick(EXCEPTION_REASONS).code : null);
+
+    const serviceDate = new Date(Date.UTC(2026, month - 1, day, ri(8, 17), ri(0, 59)));
+    const entered = addDays(serviceDate, ri(0, 3));
+    const medical = addDays(entered, ri(0, 2));
+    const financial = addDays(medical, ri(0, 3));
+    const settled = addDays(financial, ri(12, 46));
+    const isSettled = st === 'paid' || st === 'partially_paid';
+
+    claimSeq += 1;
+    const row = [
+      `CLM-2026-${String(claimSeq).padStart(5, '0')}`, 'demo', emp.no, emp.name, contractId, provider.id, provider.name, service.id, service.name,
+      serviceDate.toISOString().slice(0, 10), 2026, month, billed, approved, patientShare, paid, deduction,
+      st, provider.sector, service.care, exc, isRejected ? 'الخدمة غير مطابقة للتشخيص' : null,
+      iso(entered.getUTCFullYear(), entered.getUTCMonth() + 1, entered.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.data_entry),
+      iso(medical.getUTCFullYear(), medical.getUTCMonth() + 1, medical.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.medical_review),
+      iso(financial.getUTCFullYear(), financial.getUTCMonth() + 1, financial.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.financial_review),
+      isSettled ? iso(settled.getUTCFullYear(), settled.getUTCMonth() + 1, settled.getUTCDate(), 10 + ri(0, 5), ri(0, 59)) : null,
+      isSettled ? pick(staff.payment) : null,
+    ];
+    const r = insertClaim.run(...row);
+    if (!isRejected) addSpend(emp.no, billed);
+    if (exc) claims.push({ id: r.lastInsertRowid, employeeNo: emp.no, contractId, serviceId: service.id, providerId: provider.id, amount: billed, reason: exc, status: st, serviceDate });
+    return billed;
+  };
+
+  // لما الموظف يقرب من الحد، الخدمات الغالية بتتشال من اختياراته (زي ما بيحصل في الواقع)
+  const cheap = services.filter((x) => x.price * 2.2 < 400_000);
+
   for (let month = 1; month <= 12; month++) {
     const count = claimsPerMonth[month];
     const eligible = employees.filter((e) => Number(e.contract.period_start.slice(5, 7)) <= month);
     if (!eligible.length) continue;
     for (let k = 0; k < count; k++) {
       const emp = eligible[ri(0, eligible.length - 1)];
-      const isHeavy = heavy.has(emp.no);
-      const day = month === 12 ? ri(1, 19) : ri(1, 28);
-      const service = (() => {
-        let w = rnd() * totalWeight;
-        for (const s of services) { w -= s.weight * (isHeavy ? 1 : 0.8); if (w <= 0) return s; }
-        return services[0];
-      })();
-      // مقدم الخدمة: داخلي حسب المنطقة، أو خارجي في نفس المنطقة
-      const internalForRegion = providers.filter((p) => p.sector === 'internal' && p.region === emp.contract.region);
-      const externalForRegion = providers.filter((p) => p.sector === 'external' && p.region === emp.contract.region);
-      const useInternal = rnd() < 0.34 && internalForRegion.length;
-      const provider = useInternal ? pick(internalForRegion) : (externalForRegion.length ? pick(externalForRegion) : pick(providers));
-      // السعر: تعاقد الخدمة مع اختلاف حسب مقدم الخدمة
-      const variance = 0.85 + rnd() * 0.5;
-      const billed = Math.round(service.price * variance * 2.2 * (service.category === 'surgery' ? (0.9 + rnd() * 0.35) : 1));
-      const rejected = rnd() < 0.042;
-      const deduction = rejected ? 0 : Math.round(billed * (rnd() < 0.18 ? rnd() * 0.12 : 0));
-      const approved = rejected ? 0 : billed;
-      const patientShare = rejected ? 0 : Math.round(approved * (service.category === 'drug' ? 0.15 : 0.10));
-      const net = Math.max(0, approved - deduction - patientShare);
-      const status = rejected ? 'rejected' : (month === 12 && rnd() < 0.35 ? (rnd() < 0.5 ? 'received' : 'calculated') : (rnd() < 0.08 ? 'partially_paid' : 'paid'));
-      const paid = status === 'paid' ? net : status === 'partially_paid' ? Math.round(net * 0.6) : 0;
+      const used = spent.get(emp.no) || 0;
+      const service = weightedPick(used > LIMIT * 0.55 ? cheap : services);
+      writeClaim(emp, service, month, month === 12 ? ri(1, 19) : ri(1, 28));
+    }
+  }
 
-      // استثناءات خارج اللائحة (٢.٦٪ من المطالبات، وبتزيد في العمليات الكبيرة)
-      let exceptionReason = null;
-      if (rnd() < (service.category === 'surgery' ? 0.06 : 0.018)) {
-        exceptionReason = pick(EXCEPTION_REASONS).code;
-      }
+  // ===== حالات عالية التكلفة: قريبين من الحد وقليلين فوقه =====
+  const expensive = [
+    services.find((x) => x.name.includes('غسيل كلوي')),
+    services.find((x) => x.name.includes('كيماوي')),
+    services.find((x) => x.name.includes('إقامة')),
+    services.find((x) => x.name.includes('تثبيت فقرات')),
+    services.find((x) => x.name.includes('مفصل ركبة')),
+  ].filter(Boolean);
+  const bigOnes = expensive.filter((x) => x.category === 'surgery');
+  const recurring = expensive.filter((x) => x.category !== 'surgery');
 
-      const serviceDate = new Date(Date.UTC(2026, month - 1, day, ri(8, 17), ri(0, 59)));
-      const entered = addDays(serviceDate, ri(0, 3));
-      const medical = addDays(entered, ri(0, 2));
-      const financial = addDays(medical, ri(0, 3));
-      const settled = addDays(financial, ri(12, 46));
-      const isSettled = status === 'paid' || status === 'partially_paid';
+  const shuffled = employees.slice().sort(() => rnd() - 0.5);
+  const nearCount = Math.round(EMP_COUNT * 0.013);
+  const overCount = Math.round(EMP_COUNT * 0.005);
+  const overLimitPeople = [];
+  for (let i = 0; i < nearCount + overCount; i++) {
+    const emp = shuffled[i];
+    if (!emp) break;
+    const isOver = i >= nearCount;
+    const target = isOver ? Math.round(LIMIT * (1.03 + rnd() * 0.18)) : Math.round(LIMIT * (0.62 + rnd() * 0.22));
+    const startMonth = Number(emp.contract.period_start.slice(5, 7));
+    let current = spent.get(emp.no) || 0;
+    if (target - current > 80000 && bigOnes.length) {
+      current += writeClaim(emp, pick(bigOnes), Math.min(startMonth + ri(0, 2), 11), ri(1, 28), { exceptionReason: null });
+    }
+    let guard = 0;
+    while (current < target && guard < 40 && recurring.length) {
+      guard += 1;
+      const month = Math.min(startMonth + guard, 12);
+      current += writeClaim(emp, pick(recurring), month, ri(1, 28), { status: month >= 11 ? 'calculated' : 'paid' });
+    }
+    if (isOver) overLimitPeople.push({ emp, total: current });
+  }
 
-      claimSeq += 1;
-      const claimNo = `CLM-2026-${String(claimSeq).padStart(5, '0')}`;
-      const row = [
-        claimNo, 'demo', emp.no, emp.name, emp.contractId, provider.id, provider.name, service.id, service.name,
-        serviceDate.toISOString().slice(0, 10), 2026, month, billed, approved, patientShare, paid, deduction,
-        status, provider.sector, service.care, exceptionReason, rejected ? 'الخدمة غير مطابقة للتشخيص' : null,
-        iso(entered.getUTCFullYear(), entered.getUTCMonth() + 1, entered.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.data_entry),
-        iso(medical.getUTCFullYear(), medical.getUTCMonth() + 1, medical.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.medical_review),
-        iso(financial.getUTCFullYear(), financial.getUTCMonth() + 1, financial.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.financial_review),
-        isSettled ? iso(settled.getUTCFullYear(), settled.getUTCMonth() + 1, settled.getUTCDate(), 10 + ri(0, 5), ri(0, 59)) : null,
-        isSettled ? pick(staff.payment) : null,
-      ];
-      const r = insertClaim.run(...row);
-      if (exceptionReason) claims.push({ id: r.lastInsertRowid, employeeNo: emp.no, contractId: emp.contractId, serviceId: service.id, providerId: provider.id, amount: billed, reason: exceptionReason, status, serviceDate });
+  // ===== مستفيدون من أكتر من عقد: نفس الرقم الوظيفي على وثيقتين =====
+  const crossCount = Math.round(EMP_COUNT * 0.035);
+  for (let i = 0; i < crossCount; i++) {
+    const emp = shuffled[nearCount + overCount + i];
+    if (!emp) break;
+    const other = CONTRACTS.find((c) => c.code !== emp.contractCode);
+    const otherId = contractIds[other.code];
+    q.run(db, `INSERT INTO act_limits (employee_no, contract_id, period_start, period_end, max_limit_piasters)
+      VALUES (?,?,?,?,?)`, emp.no, otherId, other.period_start, other.period_end, LIMIT);
+    const n = ri(1, 3);
+    for (let j = 0; j < n; j++) {
+      const month = Math.min(Number(other.period_start.slice(5, 7)) + ri(0, 6), 12);
+      writeClaim(emp, weightedPick(cheap), month, ri(1, 28), { contractId: otherId });
     }
   }
 
@@ -259,6 +322,20 @@ export function seedDemo(db, q) {
       c.amount, decided ? 'approved' : 'pending', decided ? pick(staff.medical_review) : null, decided ? `${c.serviceDate}T12:00:00Z` : null,
       c.reason === 'over_max_limit' ? 'الموظف تعدى الحد الأقصى للوثيقة' : null);
   });
+
+  // استثناء تجاوز الحد: مرة واحدة لكل موظف تعدّى الحد، بمقدار الزيادة
+  let excSeq = claims.length;
+  const byNo = new Map(employees.map((e) => [e.no, e]));
+  for (const [no, total] of spent) {
+    if (total <= LIMIT) continue;
+    const emp = byNo.get(no);
+    excSeq += 1;
+    q.run(db, `INSERT INTO act_exceptions (exception_no, claim_id, employee_no, contract_id, service_id, provider_id, reason_code, reason_text,
+      amount_piasters, status, decided_by, decided_at, note)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `EXC-2026-${String(excSeq).padStart(4, '0')}`, null, no, emp.contractId, null, null, 'over_max_limit', 'تجاوز الحد الأقصى للوثيقة',
+      Math.round(total - LIMIT), 'approved', pick(staff.medical_review), '2026-12-15T10:00:00Z', 'الزيادة فوق الحد الأقصى بعد استنفاد الوعاء');
+  }
 
   // ===== الميزانية: بتتحسب من الاستهلاك الفعلي مع هوامش مختلفة لكل بند =====
   // (في الواقع بتيجي من ملف الميزانية؛ هنا بنولّدها بنفس شكلها عشان الشاشة تكون واقعية)
