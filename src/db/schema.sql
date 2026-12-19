@@ -146,16 +146,16 @@ CREATE TABLE IF NOT EXISTS act_claims (
   settled_by             INTEGER REFERENCES act_staff(id),
   created_at             TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS ix_claims_member ON act_claims (employee_no);
-CREATE INDEX IF NOT EXISTS ix_claims_contract ON act_claims (contract_id);
-CREATE INDEX IF NOT EXISTS ix_claims_provider ON act_claims (provider_id);
-CREATE INDEX IF NOT EXISTS ix_claims_period ON act_claims (period_year, period_month);
-CREATE INDEX IF NOT EXISTS ix_claims_date ON act_claims (service_date);
+-- (شيلنا ix_claims_member/contract/provider/period/date: كانت مكررة بالكامل أو بادئة فهارس أوسع
+--  idx_act_claims_emp/contract/provider/date و ix_claims_period_bucket، وكانت بتاكل ٤٦ ميجا مساحة على الفاضي)
 CREATE INDEX IF NOT EXISTS idx_act_claims_date ON act_claims(service_date);
 CREATE INDEX IF NOT EXISTS idx_act_claims_emp ON act_claims(employee_no);
 CREATE INDEX IF NOT EXISTS idx_act_claims_contract ON act_claims(contract_id, service_date);
 CREATE INDEX IF NOT EXISTS idx_act_claims_provider ON act_claims(provider_id);
-CREATE INDEX IF NOT EXISTS idx_act_claims_service ON act_claims(service_id);
+-- فهارس مركبة كانت اتعملت مباشرة على قاعدة الإنتاج، بنسجلها هنا عشان تفضل موجودة بعد أي نشر
+CREATE INDEX IF NOT EXISTS ix_claims_service_bucket ON act_claims (service_id, bucket);
+CREATE INDEX IF NOT EXISTS ix_claims_period_bucket ON act_claims (period_year, period_month, bucket, care_type);
+CREATE INDEX IF NOT EXISTS ix_claims_pending ON act_claims (pending_approval, contract_id);
 
 -- ===== الميزانية المخصصة لكل عقد ولكل بند خدمة =====
 CREATE TABLE IF NOT EXISTS act_budgets (
