@@ -258,26 +258,41 @@ export function limits(db, q, f) {
   const asof = asOf(f);
   const contractFilter = f.contractId ? 'AND m.contract_id = ?' : '';
   const params = f.contractId ? [f.contractId] : [];
-  // استهلاك كل موظف جوه مدة وثيقته (مش السنة الميلادية)
-  const rows = q.all(db, `SELECT l.employee_no, MAX(m.full_name) AS name, COUNT(DISTINCT l.contract_id) AS contracts,
-      SUM(l.max_limit_piasters) AS limit_amount,
+
+  // الحد بقى حد البرنامج (أ/ب/ج)، والموظف بيورثه من برنامجه خلال وثيقته
+  const programs = q.all(db, `SELECT pl.id, pl.program_id, l.name AS program_name, pl.contract_id, ct.name AS contract_name,
+      pl.period_start, pl.period_end, pl.max_limit_piasters,
+      pl.limit_dental, pl.limit_optical, pl.limit_pregnancy, pl.limit_delivery,
+      (SELECT COUNT(*) FROM act_members m WHERE m.program_id = pl.program_id
+        AND (pl.contract_id IS NULL OR m.contract_id = pl.contract_id)) AS members
+    FROM act_program_limits pl
+    JOIN act_lookups l ON l.id = pl.program_id
+    LEFT JOIN act_contracts ct ON ct.id = pl.contract_id
+    ORDER BY l.name`);
+
+  const rows = q.all(db, `SELECT m.employee_no, MAX(m.full_name) AS name, COUNT(DISTINCT m.contract_id) AS contracts,
+      MAX(l.name) AS program_name, MAX(pl.max_limit_piasters) AS limit_amount,
       COALESCE(SUM(x.spent), 0) AS spent
-    FROM act_limits l
-    JOIN act_members m ON m.employee_no = l.employee_no AND m.relation = 'employee'
+    FROM act_members m
+    JOIN act_program_limits pl ON pl.program_id = m.program_id
+      AND (pl.contract_id IS NULL OR pl.contract_id = m.contract_id)
+    JOIN act_lookups l ON l.id = pl.program_id
     LEFT JOIN (
       SELECT c.employee_no, c.contract_id, SUM(c.billed_piasters) AS spent
       FROM act_claims c
       WHERE c.service_date <= ? AND c.status <> 'rejected'
       GROUP BY c.employee_no, c.contract_id
-    ) x ON x.employee_no = l.employee_no AND x.contract_id = l.contract_id
-    WHERE 1=1 ${contractFilter}
-    GROUP BY l.employee_no
+    ) x ON x.employee_no = m.employee_no AND x.contract_id = m.contract_id
+    WHERE m.relation = 'employee' ${contractFilter}
+    GROUP BY m.employee_no
     HAVING COALESCE(SUM(x.spent), 0) > 0
-    ORDER BY (COALESCE(SUM(x.spent), 0) * 1.0 / NULLIF(SUM(l.max_limit_piasters), 0)) DESC`, asof, ...params);
+    ORDER BY (COALESCE(SUM(x.spent), 0) * 1.0 / NULLIF(MAX(pl.max_limit_piasters), 0)) DESC`, asof, ...params);
+
   const over = rows.filter((r) => n(r.spent) > n(r.limit_amount));
   const near = rows.filter((r) => n(r.spent) <= n(r.limit_amount) && n(r.spent) / Math.max(1, n(r.limit_amount)) >= 0.8);
   const crossContract = rows.filter((r) => n(r.contracts) > 1);
-  return { rows, over, near, crossContract };
+  const withoutProgram = Number(q.get(db, `SELECT COUNT(*) AS c FROM act_members m WHERE m.relation = 'employee' AND m.program_id IS NULL`).c);
+  return { programs, rows, over, near, crossContract, withoutProgram, asOf: asof };
 }
 
 // ===== ٦) أعلى الموظفين =====

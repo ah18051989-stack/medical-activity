@@ -25,7 +25,9 @@ const out = tx(db, () => {
   q.run(db, "DELETE FROM act_exceptions WHERE reason_code = 'over_max_limit'");
   const over = q.all(db, `SELECT s.employee_no, s.total, l.lim FROM
     (SELECT employee_no, SUM(billed_piasters) AS total FROM act_claims WHERE status <> 'rejected' AND COALESCE(pending_approval,0) = 0 GROUP BY employee_no) s
-    JOIN (SELECT employee_no, SUM(max_limit_piasters) AS lim FROM act_limits GROUP BY employee_no) l ON l.employee_no = s.employee_no
+    JOIN (SELECT m.employee_no, MAX(pl.max_limit_piasters) AS lim FROM act_members m
+      JOIN act_program_limits pl ON pl.program_id = m.program_id
+        AND (pl.contract_id IS NULL OR pl.contract_id = m.contract_id) GROUP BY m.employee_no) l ON l.employee_no = s.employee_no
     WHERE s.total > l.lim`);
   let seq = Number(q.get(db, 'SELECT COUNT(*) AS c FROM act_exceptions').c);
   const members = new Map(q.all(db, 'SELECT employee_no, contract_id FROM act_members WHERE relation = \'employee\'').map((r) => [r.employee_no, r.contract_id]));
@@ -91,7 +93,9 @@ const out = tx(db, () => {
   const limitsOver = Number(q.get(db, `SELECT COUNT(*) AS c FROM (
       SELECT s.employee_no FROM
         (SELECT employee_no, SUM(billed_piasters) AS total FROM act_claims WHERE status <> 'rejected' AND COALESCE(pending_approval,0) = 0 GROUP BY employee_no) s
-        JOIN (SELECT employee_no, SUM(max_limit_piasters) AS lim FROM act_limits GROUP BY employee_no) l ON l.employee_no = s.employee_no
+        JOIN (SELECT m.employee_no, MAX(pl.max_limit_piasters) AS lim FROM act_members m
+      JOIN act_program_limits pl ON pl.program_id = m.program_id
+        AND (pl.contract_id IS NULL OR pl.contract_id = m.contract_id) GROUP BY m.employee_no) l ON l.employee_no = s.employee_no
       WHERE s.total > l.lim)`).c);
   const excOver = Number(q.get(db, "SELECT COUNT(*) AS c FROM act_exceptions WHERE reason_code = 'over_max_limit'").c);
   const budgets = Number(q.get(db, 'SELECT COUNT(*) AS c FROM act_budgets').c);

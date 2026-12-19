@@ -169,6 +169,22 @@ CREATE TABLE IF NOT EXISTS act_budgets (
 );
 CREATE INDEX IF NOT EXISTS idx_act_budgets_contract ON act_budgets(contract_id);
 
+-- ===== حدود البرامج (أ / ب / ج): الحد لكل برنامج، والموظف بيورث حد برنامجه =====
+-- الحد الكلي + الحدود الفرعية اللي جواه (أسنان/نظارات/حمل/ولادة)، محسوبة على مدة الوثيقة
+CREATE TABLE IF NOT EXISTS act_program_limits (
+  id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+  program_id         INTEGER NOT NULL REFERENCES act_lookups(id),
+  contract_id        INTEGER REFERENCES act_contracts(id),
+  period_start       TEXT,
+  period_end         TEXT,
+  max_limit_piasters INTEGER NOT NULL DEFAULT 0,
+  limit_dental       INTEGER,
+  limit_optical      INTEGER,
+  limit_pregnancy    INTEGER,
+  limit_delivery     INTEGER,
+  note               TEXT
+);
+
 -- ===== الحدود: لكل موظف لكل عقد، محسوبة على مدة الوثيقة (مش السنة الميلادية) =====
 CREATE TABLE IF NOT EXISTS act_limits (
   id                 INTEGER PRIMARY KEY AUTOINCREMENT,

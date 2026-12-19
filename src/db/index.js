@@ -16,7 +16,7 @@ try {
 
 export const TABLES = ['act_exceptions', 'act_limits', 'act_budgets', 'act_claims', 'act_imports', 'act_staff',
   'act_members', 'act_services', 'act_providers', 'act_contracts', 'act_contract_aliases', 'act_provider_links',
-  'act_plans', 'act_lookups', 'act_meta'];
+  'act_plans', 'act_lookups', 'act_program_limits', 'act_meta'];
 
 function pickDriver(dbPath, opts = {}) {
   const url = opts.databaseUrl ?? process.env.DATABASE_URL ?? '';
@@ -64,6 +64,7 @@ const COLUMN_UPGRADES = [
   ['act_members', 'limit_delivery', 'INTEGER'],
   ['act_members', 'policy_start', 'TEXT'],
   ['act_members', 'policy_end', 'TEXT'],
+  ['act_members', 'program_id', 'INTEGER'],
   // مقدمي الخدمة
   ['act_providers', 'class', "TEXT NOT NULL DEFAULT 'network'"],
   ['act_providers', 'is_client', 'INTEGER NOT NULL DEFAULT 0'],

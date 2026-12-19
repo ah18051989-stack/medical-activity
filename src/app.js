@@ -161,6 +161,16 @@ export function createApp(db) {
 
   app.get('/sources', (req, res) => res.render('sources', { title: 'مصادر الأرقام', data: A.sources(db, q) }));
 
+  // حدود البرامج: الحد حد البرنامج، والموظف بيورثه
+  app.post('/programs/limits', (req, res) => {
+    if (!['admin', 'manager'].includes(res.locals.user.role)) return res.status(403).send('مش مسموح');
+    const id = Number(req.body.id);
+    const max = Math.round(Number(req.body.max_limit || 0) * 100);
+    if (!id || !Number.isFinite(max) || max < 0) return res.redirect('/limits');
+    q.run(db, 'UPDATE act_program_limits SET max_limit_piasters = ? WHERE id = ?', max, id);
+    res.redirect('/limits?ok=1');
+  });
+
   // ===== العقود: العقد بُعد أساسي، والقاموس بيربط اسم الجهة في الملف بالعقد =====
   app.get('/contracts', (req, res) => res.render('contracts', {
     title: 'العقود وربط الأسماء',

@@ -160,6 +160,25 @@ export function seedDemo(db, q) {
 
 
   // ===== المشتركون =====
+  // ===== البرامج (أ/ب/ج): الحد بيتحدد بالبرنامج، والموظف بيورث حد برنامجه =====
+  const PROGRAMS = [
+    { code: 'A', name: 'برنامج أ', limit: 250_000_00 },
+    { code: 'B', name: 'برنامج ب', limit: 150_000_00 },
+    { code: 'C', name: 'برنامج ج', limit: 100_000_00 },
+  ];
+  const programIds = {};
+  for (const pr of PROGRAMS) {
+    const row = q.run(db, 'INSERT INTO act_lookups (kind, name) VALUES (?,?)', 'program', pr.name);
+    programIds[pr.code] = Number(row.lastId);
+    for (const c of CONTRACTS) {
+      q.run(db, `INSERT INTO act_program_limits (program_id, contract_id, period_start, period_end, max_limit_piasters,
+          limit_dental, limit_optical, limit_pregnancy, limit_delivery)
+        VALUES (?,?,?,?,?,?,?,?,?)`,
+        programIds[pr.code], contractIds[c.code], c.period_start, c.period_end, pr.limit,
+        Math.round(pr.limit * 0.15), Math.round(pr.limit * 0.1), Math.round(pr.limit * 0.4), Math.round(pr.limit * 0.5));
+    }
+  }
+
   const employees = []; // {no, name, contractCode, contractId, contract, dependents:[...]}
   const EMP_COUNT = 4200;
   for (let i = 0; i < EMP_COUNT; i++) {
@@ -169,12 +188,14 @@ export function seedDemo(db, q) {
     const name = `${first} ${pick(FAMILY)}`;
     const no = String(100000 + i);
     const birthYear = ri(1965, 2002);
-    const emp = { no, name, contractCode: c.code, contractId: contractIds[c.code], contract: c, birthYear, gender: male ? 'male' : 'female', dependents: [] };
-    const memberRow = q.run(db, `INSERT INTO act_members (employee_no, full_name, relation, contract_id, gender, birth_year, hire_date)
-      VALUES (?,?, 'employee', ?,?,?,?)`, no, name, emp.contractId, emp.gender, birthYear, dateOnly(ri(2005, 2025), ri(1, 12), ri(1, 28)));
+    const roll = rnd();
+    const programCode = roll < 0.5 ? 'A' : roll < 0.85 ? 'B' : 'C';
+    const program = PROGRAMS.find((x) => x.code === programCode);
+    const emp = { no, name, contractCode: c.code, contractId: contractIds[c.code], contract: c, birthYear,
+      gender: male ? 'male' : 'female', dependents: [], programCode, programId: programIds[programCode], limit: program.limit };
+    const memberRow = q.run(db, `INSERT INTO act_members (employee_no, full_name, relation, contract_id, gender, birth_year, hire_date, program_id)
+      VALUES (?,?, 'employee', ?,?,?,?,?)`, no, name, emp.contractId, emp.gender, birthYear, dateOnly(ri(2005, 2025), ri(1, 12), ri(1, 28)), emp.programId);
     emp.memberId = memberRow.lastId;
-    q.run(db, `INSERT INTO act_limits (employee_no, contract_id, period_start, period_end, max_limit_piasters)
-      VALUES (?,?,?,?,?)`, no, emp.contractId, c.period_start, c.period_end, c.limit);
     // تابعين: ٦٠٪ من الموظفين عندهم تابع أو اتنين
     const deps = rnd() < 0.6 ? ri(1, 2) : 0;
     for (let d = 0; d < deps; d++) {
@@ -319,8 +340,7 @@ export function seedDemo(db, q) {
     if (!emp) break;
     const other = CONTRACTS.find((c) => c.code !== emp.contractCode);
     const otherId = contractIds[other.code];
-    q.run(db, `INSERT INTO act_limits (employee_no, contract_id, period_start, period_end, max_limit_piasters)
-      VALUES (?,?,?,?,?)`, emp.no, otherId, other.period_start, other.period_end, LIMIT);
+    q.run(db, 'UPDATE act_members SET contract_id = ? WHERE employee_no = ? AND relation = ?', otherId, emp.no, 'employee');
     const n = ri(1, 3);
     for (let j = 0; j < n; j++) {
       const month = Math.min(Number(other.period_start.slice(5, 7)) + ri(0, 6), 12);
@@ -371,7 +391,8 @@ export function seedDemo(db, q) {
   // بنحسب التجاوز من قاعدة البيانات نفسها (نفس منطق شاشة الحدود) عشان الأرقام تتفق
   const overRows = q.all(db, `SELECT s.employee_no, s.total, l.lim
     FROM (SELECT employee_no, SUM(billed_piasters) AS total FROM act_claims WHERE status <> 'rejected' GROUP BY employee_no) s
-    JOIN (SELECT employee_no, SUM(max_limit_piasters) AS lim FROM act_limits GROUP BY employee_no) l ON l.employee_no = s.employee_no
+    JOIN (SELECT m.employee_no, MAX(pl.max_limit_piasters) AS lim FROM act_members m
+      JOIN act_program_limits pl ON pl.program_id = m.program_id GROUP BY m.employee_no) l ON l.employee_no = s.employee_no
     WHERE s.total > l.lim`);
   const byNo = new Map(employees.map((e) => [e.no, e]));
   for (const row of overRows) {
