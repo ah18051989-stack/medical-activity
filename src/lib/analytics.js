@@ -16,6 +16,8 @@ function whereClause(f, alias = 'c', { includeGov = false } = {}) {
   if (f.contractId) { parts.push(`${alias}.contract_id = ?`); params.push(Number(f.contractId)); }
   // صفوف التأمين الصحي الحكومي مش جزء من استهلاك المجموعة — بتتحسب في وعاء لوحده
   if (!includeGov) parts.push(`${alias}.bucket <> 'gov_savings'`);
+  // الموافقات اللي لسه ما اتصرفتش (مقدم خدمة فاضي) مش استهلاك
+  parts.push(`COALESCE(${alias}.pending_approval, 0) = 0`);
   return { sql: parts.join(' AND '), params };
 }
 
@@ -78,6 +80,14 @@ export function overview(db, q, f) {
   const savings = q.get(db, `SELECT COALESCE(SUM(c.ins_amount_piasters), 0) AS amt
     FROM act_claims c WHERE ${whereClause(f, 'c', { includeGov: true }).sql}`, ...whereClause(f, 'c', { includeGov: true }).params);
 
+  // موافقات لسه ما اتصرفتش (مقدم خدمة فاضي): بتتحفظ ومش بتدخل الاستهلاك
+  const mr = monthRange(f);
+  const pParams = [mr.fromYear * 100 + mr.fromMonth, mr.toYear * 100 + mr.toMonth];
+  if (f.contractId) pParams.push(Number(f.contractId));
+  const pending = q.get(db, `SELECT COUNT(*) AS c, COALESCE(SUM(c.claimed_piasters), 0) AS amt
+    FROM act_claims c WHERE ((c.period_year * 100 + c.period_month) BETWEEN ? AND ?)
+      ${f.contractId ? 'AND c.contract_id = ?' : ''} AND c.pending_approval = 1`, ...pParams);
+
   const byCare = q.all(db, `SELECT c.care_type, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims
     FROM act_claims c WHERE ${w.sql} GROUP BY c.care_type`, ...w.params);
 
@@ -116,6 +126,8 @@ export function overview(db, q, f) {
       exceptionsAmount: n(exc.amt),
       govSavings: n(savings.amt),
       govSavingsClaims: n(govRow.claims),
+      pendingApprovals: n(pending.c),
+      pendingAmount: n(pending.amt),
       budget: budgetForPeriod,
       utilization: budgetForPeriod ? n(totals.billed) / budgetForPeriod : 0,
       costPerMember: n(membersTotal.c) ? n(totals.billed) / n(membersTotal.c) : 0,

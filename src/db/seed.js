@@ -327,6 +327,26 @@ export function seedDemo(db, q) {
     }
   }
 
+  // ===== موافقات لسه ما اتصرفتش: صفوف بمقدم خدمة فاضي =====
+  // بتتحفظ كموافقة معلقة، ومش بتدخل الاستهلاك (زي ما بيعملها يدوي في الإكسل)
+  const pendingCount = Math.round(claimSeq * 0.012);
+  for (let i = 0; i < pendingCount; i++) {
+    const emp = employees[ri(0, EMP_COUNT - 1)];
+    const svc = pick(services);
+    const startMonth = Number(emp.contract.period_start.slice(5, 7));
+    const month = Math.min(startMonth + ri(0, 12 - startMonth), 12);
+    const day = month >= 12 ? ri(1, 19) : ri(1, 28);
+    const amount = Math.round(svc.price * 2.2 * (0.85 + rnd() * 0.4));
+    claimSeq += 1;
+    q.run(db, `INSERT INTO act_claims
+      (claim_no, source_system, employee_no, member_name, contract_id, provider_id, service_id, service_name_raw,
+       service_date, period_year, period_month, billed_piasters, approved_piasters, patient_share_piasters, paid_piasters,
+       status, sector, bucket, care_type, claimed_piasters, pending_approval)
+      VALUES (?,?,?,?,?,NULL,?,?,?,?,?,0,0,0,0,'received','external','network',?,?,1)`,
+      `CLM-2026-${String(claimSeq).padStart(5, '0')}`, 'demo', emp.no, emp.name, emp.contractId, svc.id, svc.name,
+      dateOnly(2026, month, day), 2026, month, svc.care, amount);
+  }
+
   // ===== خلل NiceDeer: مبلغ التأمين الصحي الحكومي في DUE_LIMIT =====
   // بننقله لـINS_AMOUNT (وفر) وبنصفّر الاستهلاك للصفوف دي — قبل أي حساب للحدود والاستثناءات
   q.run(db, `UPDATE act_claims SET ins_amount_piasters = billed_piasters, billed_piasters = 0,

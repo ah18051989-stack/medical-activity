@@ -42,6 +42,11 @@
     <b class="kpi-value"><%= fmt.egpShort(t.govSavings) %> <small>ج.م</small></b>
     <span class="kpi-src"><%= fmt.num(t.govSavingsClaims) %> صف · مش محسوبة في الاستهلاك</span>
   </div>
+  <div class="kpi warn">
+    <span class="kpi-label">موافقات لسه ما اتصرفتش</span>
+    <b class="kpi-value"><%= fmt.num(t.pendingApprovals) %> <small>حالة</small></b>
+    <span class="kpi-src"><%= fmt.egpShort(t.pendingAmount) %> ج.م · محفوظة ومش في الاستهلاك</span>
+  </div>
 </section>
 
 <section class="grid2">

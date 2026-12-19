@@ -61,7 +61,9 @@ const out = tx(db, () => {
   const contractsNoBudget = Number(q.get(db, `SELECT COUNT(*) AS c FROM act_contracts ct
     WHERE NOT EXISTS (SELECT 1 FROM act_budgets b WHERE b.contract_id = ct.id)`).c);
   const claimsNoService = Number(q.get(db, 'SELECT COUNT(*) AS c FROM act_claims WHERE service_id IS NULL').c);
-  const claimsNoProvider = Number(q.get(db, 'SELECT COUNT(*) AS c FROM act_claims WHERE provider_id IS NULL').c);
+  const claimsNoProvider = Number(q.get(db, 'SELECT COUNT(*) AS c FROM act_claims WHERE provider_id IS NULL AND COALESCE(pending_approval,0) = 0').c);
+  const pendingRows = Number(q.get(db, 'SELECT COUNT(*) AS c FROM act_claims WHERE pending_approval = 1').c);
+  const pendingAmount = Number(q.get(db, 'SELECT COALESCE(SUM(claimed_piasters),0) AS s FROM act_claims WHERE pending_approval = 1').s || 0);
 
   report.consistency = {
     claimsTotalEqualsBucketSplit: total === bucketSum,
@@ -72,6 +74,7 @@ const out = tx(db, () => {
     budgets,
     claimsWithoutService: claimsNoService,
     claimsWithoutProvider: claimsNoProvider,
+    pendingApprovals: { rows: pendingRows, amount: pendingAmount / 100 },
   };
   return report;
 });

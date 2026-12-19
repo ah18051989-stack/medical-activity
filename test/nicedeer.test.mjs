@@ -102,3 +102,25 @@ test('الاستيراد: خريطة، تحقق، إدخال، ومنع التك
   assert.equal(again.inserted, 0);
   assert.equal(again.duplicates, 3);
 });
+
+test('مقدم خدمة فاضي (PROVIDER_ENG_NAME) = موافقة لسه ما اتصرفتش: بتتحفظ ومش في الاستهلاك', () => {
+  const db = openDb(':memory:');
+  migrate(db);
+  q.run(db, "INSERT INTO act_contracts (code, name, region, period_start, period_end) VALUES ('DELTA','وثيقة الدلتا','الدلتا','2026-05-01','2027-04-30')");
+  const path = makeFile([
+    row({ FORM_ID: 'F-2001' }),
+    row({ FORM_ID: 'F-2002', PROVIDER_ENG_NAME: '', PROVIDER_ID: 'P-88', DUE_LIMIT: 900, TOT_CLAIMED_VALUE: 900 }),
+  ]);
+  const sheet = readSheet(path)[0];
+  const { map } = buildColumnMap(sheet.headers);
+  const stats = tx(db, () => importSheet(db, sheet, { map, contractCode: 'DELTA', filename: path }));
+  assert.equal(stats.inserted, 2);
+  assert.equal(stats.pendingRows, 1, 'صف واحد اتحفظ كموافقة معلقة');
+  assert.equal(stats.pendingAmount, 90000, 'مبلغ الموافقة بالقرش');
+
+  const pending = q.get(db, "SELECT * FROM act_claims WHERE form_id = 'F-2002'");
+  assert.equal(Number(pending.pending_approval), 1);
+  assert.equal(Number(pending.billed_piasters), 0, 'مش داخل في الاستهلاك');
+  assert.equal(Number(pending.claimed_piasters), 90000, 'المبلغ محفوظ للعرض');
+  assert.equal(pending.provider_id, null, 'مفيش مقدم خدمة مربوط');
+});

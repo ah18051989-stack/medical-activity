@@ -102,6 +102,7 @@ const COLUMN_UPGRADES = [
   ['act_providers', 'client_entity', 'TEXT'],
   ['act_claims', 'bucket', "TEXT NOT NULL DEFAULT 'network'"],
   ['act_claims', 'claimed_piasters', 'INTEGER'],
+  ['act_claims', 'pending_approval', 'INTEGER NOT NULL DEFAULT 0'],
 ];
 
 export function migrate(db, schemaPath = path.join(here, 'schema.sql')) {

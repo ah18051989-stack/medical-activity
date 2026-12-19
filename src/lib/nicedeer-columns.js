@@ -40,7 +40,7 @@ export const NICEDEER_COLUMNS = [
 
   // ===== مقدم الخدمة =====
   { name: 'PROVIDER_ID', use: USE.USED, field: 'provider_ext_id', ar: 'رقم مقدم الخدمة في NiceDeer.' },
-  { name: 'PROVIDER_ENG_NAME', use: USE.USED, field: 'provider_name', ar: 'اسم مقدم الخدمة (مستشفى، معمل، مركز أشعة).' },
+  { name: 'PROVIDER_ENG_NAME', use: USE.USED, field: 'provider_name', ar: 'اسم مقدم الخدمة (مستشفى، معمل، مركز أشعة) — عمود S. لو فاضي: الصف موافقة لسه ما اتصرفتش، بيتحفظ كموافقة معلقة ومش بيدخل الاستهلاك.' },
   { name: 'PROVIDER_TYPE_NAME', use: USE.USED, field: 'provider_type', ar: 'نوع مقدم الخدمة.' },
   { name: 'INSIDE_ELARABY_GROUP', use: USE.USED, field: 'sector', ar: 'داخل أو خارج القطاع الطبي (مستشفى العربي/مؤسسة العربي مقابل الشبكة).' },
 
