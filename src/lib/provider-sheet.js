@@ -101,3 +101,36 @@ export function applyProviderSheet(db, sheet, { sourceSystem = null } = {}) {
   report.keysRebuilt = rebuildCanonicalKeys(db);
   return report;
 }
+
+
+// شيت توزيع الميزانية: عمود اسم البند وعمود النسبة (يقبل «15%» أو 0.15 أو 15)
+export function readBudgetSplitSheet(filePath) {
+  const wb = XLSX.readFile(filePath, { cellDates: true, raw: true });
+  const sheets = [];
+  for (const name of wb.SheetNames) {
+    const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '', raw: true });
+    if (!rows.length) continue;
+    let headerIdx = 0; let best = -1;
+    rows.slice(0, 10).forEach((r, i) => {
+      const norm = r.map((c) => clean(c).toLowerCase());
+      const hits = norm.filter((h) => /service|name|benchmark|%|نسبة|بند/.test(h)).length;
+      if (hits > best) { best = hits; headerIdx = i; }
+    });
+    const headers = rows[headerIdx].map(clean);
+    const lineIdx = headers.findIndex((h) => /service|name|بند|خدمة/i.test(h));
+    const pctIdx = headers.findIndex((h) => /benchmark|%|نسب|نسبة/i.test(h));
+    if (lineIdx < 0 || pctIdx < 0) continue;
+    const lines = [];
+    for (const row of rows.slice(headerIdx + 1)) {
+      const line = clean(row[lineIdx]);
+      if (!line) continue;
+      const raw = row[pctIdx];
+      let pct = typeof raw === 'number' ? raw : Number(String(raw).replace(/[^0-9.]/g, ''));
+      if (!Number.isFinite(pct)) continue;
+      if (typeof raw === 'string' && !raw.includes('%') && pct <= 1) pct *= 100;
+      lines.push({ line, pct: +pct.toFixed(4) });
+    }
+    if (lines.length) sheets.push({ sheet: name, lines });
+  }
+  return sheets;
+}

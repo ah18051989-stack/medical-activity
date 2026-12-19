@@ -155,6 +155,8 @@ export function budgetVsActual(db, q, f) {
   const { fromYear, fromMonth, toYear, toMonth } = monthRange(f);
   const monthsInFilter = (toYear - fromYear) * 12 + (toMonth - fromMonth) + 1;
 
+  // نسب توزيع الميزانية: الخاصة بالعقد، وإلا العامة (contract_id فاضي)
+  const splitRows = q.all(db, 'SELECT * FROM act_budget_split ORDER BY contract_id NULLS FIRST, id');
   const rows = [];
   for (const c of contracts) {
     const budget = q.all(db, 'SELECT category, allocated_piasters FROM act_budgets WHERE contract_id = ?', c.id);
@@ -175,6 +177,32 @@ export function budgetVsActual(db, q, f) {
     }).sort((a, b) => b.actual - a.actual);
     const totalAllocated = catRows.reduce((s, r) => s + r.allocated, 0);
     const totalActual = catRows.reduce((s, r) => s + r.actual, 0);
+
+    // الميزانية مقابل الفعلي لكل بند من بنود التوزيع، على مستوى العقد
+    const lines = (splitRows.filter((x) => x.contract_id === c.id).length
+      ? splitRows.filter((x) => x.contract_id === c.id)
+      : splitRows.filter((x) => x.contract_id === null));
+    const policyMonths = monthsBetween(c.period_start, c.period_end);
+    const elapsed = Math.min(policyMonths, monthsBetween(c.period_start, asOf(f)));
+    const lineRows = lines.map((l) => {
+      const params2 = [c.id, fromYear * 100 + fromMonth, toYear * 100 + toMonth];
+      let where = 'c.contract_id = ? AND ((c.period_year * 100 + c.period_month) BETWEEN ? AND ?)';
+      if (l.service_group) { where += ' AND c.service_group = ?'; params2.push(l.service_group); }
+      if (l.care_type) { where += ' AND c.care_type = ?'; params2.push(l.care_type); }
+      const act = q.get(db, `SELECT COALESCE(SUM(c.billed_piasters),0) AS amount, COUNT(*) AS claims
+        FROM act_claims c WHERE ${where}`, ...params2);
+      const allocatedYear = Math.round(n(c.budget_piasters) * (Number(l.pct) / 100));
+      const allocated = allocatedYear / 12 * monthsInFilter;
+      const actual = n(act.amount);
+      const projection = elapsed > 0 ? actual / Math.min(elapsed, monthsInFilter) * policyMonths : 0;
+      return {
+        line: l.line_name, service_group: l.service_group, care_type: l.care_type, pct: Number(l.pct),
+        allocated, allocatedYear, actual, claims: n(act.claims),
+        utilization: allocated ? actual / allocated : 0, variance: allocated - actual, projection,
+      };
+    });
+    const linesAllocated = lineRows.reduce((s, r) => s + r.allocated, 0);
+    const linesActual = lineRows.reduce((s, r) => s + r.actual, 0);
     rows.push({
       contract: c, categories: catRows,
       allocated: totalAllocated, actual: totalActual,
@@ -182,9 +210,15 @@ export function budgetVsActual(db, q, f) {
       variance: totalAllocated - totalActual,
       projection: catRows.reduce((s, r) => s + r.projection, 0),
       budgetYear: n(c.budget_piasters),
+      lines: lineRows,
+      linesAllocated, linesActual,
+      linesUtilization: linesAllocated ? linesActual / linesAllocated : 0,
     });
   }
-  return { rows, monthsInFilter };
+  const splitTotal = Number(q.get(db, 'SELECT COALESCE(SUM(pct),0) AS s FROM act_budget_split WHERE contract_id IS NULL').s || 0);
+  const split = splitRows.filter((x) => x.contract_id === null)
+    .map((x) => ({ line_name: x.line_name, pct: Number(x.pct), service_group: x.service_group, care_type: x.care_type }));
+  return { rows, monthsInFilter, split, hasSplit: splitRows.length > 0, splitTotal };
 }
 
 function fullMonths(rows, f) {

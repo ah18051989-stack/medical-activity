@@ -8,6 +8,29 @@
   <div class="kpi"><span class="kpi-label">المتوقع لآخر مدة الوثيقة</span><b class="kpi-value"><%= fmt.egp(data.rows.reduce((s, r) => s + r.projection, 0)) %> <small>ج.م</small></b><span class="kpi-src">بمعدل الاستهلاك الحالي × شهور الوثيقة</span></div>
 </section>
 
+<section class="card">
+  <div class="card-head"><h2>نسب توزيع الميزانية على بنود الخدمة</h2><span class="src">act_budget_split — نفس النسب لكل العقود</span></div>
+  <table class="table dense">
+    <thead><tr><th>البند</th><th>النسبة</th><th>نوع الخدمة في المنصة</th><th>الرعاية</th></tr></thead>
+    <tbody>
+      <% (data.split || []).forEach((l) => { %>
+        <tr>
+          <td><b><%= l.line_name %></b></td>
+          <td><%= l.pct %>%</td>
+          <td><%= l.service_group || '—' %></td>
+          <td><%= l.care_type === 'chronic' ? 'مزمن' : l.care_type === 'acute' ? 'حاد' : '—' %></td>
+        </tr>
+      <% }) %>
+    </tbody>
+    <tfoot><tr><th>الإجمالي</th><th><%= data.splitTotal %>%</th><th colspan="2"></th></tr></tfoot>
+  </table>
+  <form method="post" action="/budget/split" enctype="multipart/form-data" class="filters">
+    <input type="file" name="file" accept=".xlsx,.xls,.csv" required>
+    <button type="submit">ارفع شيت النسب (SERVICE_NAME / Benchmark)</button>
+  </form>
+  <p class="caption">النسب دي هي اللي بتقسم ميزانية كل عقد على بنود الخدمة. «Drugs» و«Chronic Drugs» بندين منفصلين: الاتنين نوع خدمة «أدوية»، والفرق بينهم نوع الرعاية (حاد / مزمن).</p>
+</section>
+
 <% data.rows.forEach((r) => { %>
   <section class="card">
     <div class="card-head">
@@ -20,8 +43,37 @@
       <div class="contract-fig"><span>النسبة</span><b class="<%= r.utilization > 1 ? 'neg' : 'pos' %>"><%= fmt.pct(r.utilization) %></b></div>
       <div class="contract-fig"><span>المتوقع لآخر المدة</span><b><%= fmt.egpShort(r.projection) %></b></div>
     </div>
+    <form method="post" action="/budget/amount" class="filters" style="margin:8px 0">
+      <input type="hidden" name="contract_id" value="<%= r.contract.id %>">
+      <label style="font-size:12.5px">ميزانية العقد السنوية (ج.م):
+        <input type="number" name="budget" value="<%= Math.round(Number(r.budgetYear) / 100) %>" min="0" step="100000" style="width:150px">
+      </label>
+      <button type="submit">حفظ الميزانية</button>
+    </form>
+
+    <% if (r.lines && r.lines.length) { %>
     <table class="table">
-      <thead><tr><th>بند الخدمة</th><th>المخصص للفترة</th><th>الفعلي</th><th>النسبة</th><th>الفرق</th><th>المتوقع لآخر المدة</th><th>مطالبات</th></tr></thead>
+      <thead><tr><th>البند</th><th>النسبة</th><th>المخصص للفترة</th><th>الفعلي</th><th>النسبة</th><th>الفرق</th><th>المتوقع لآخر المدة</th><th>مطالبات</th></tr></thead>
+      <tbody>
+        <% r.lines.forEach((l) => { %>
+          <tr>
+            <td><b><%= l.line %></b></td>
+            <td><%= l.pct %>%</td>
+            <td><%= fmt.egp(l.allocated) %></td>
+            <td><b><%= fmt.egp(l.actual) %></b></td>
+            <td class="<%= l.utilization > 1 ? 'neg' : l.utilization > 0.9 ? 'warn-t' : 'pos' %>"><%= fmt.pct(l.utilization) %></td>
+            <td class="<%= l.variance < 0 ? 'neg' : '' %>"><%= fmt.egp(l.variance) %></td>
+            <td><%= fmt.egp(l.projection) %></td>
+            <td><%= fmt.num(l.claims) %></td>
+          </tr>
+        <% }) %>
+      </tbody>
+      <tfoot><tr><th>الإجمالي</th><th><%= data.splitTotal %>%</th><th><%= fmt.egp(r.linesAllocated) %></th><th><%= fmt.egp(r.linesActual) %></th><th><%= fmt.pct(r.linesUtilization) %></th><th></th><th></th><th></th></tr></tfoot>
+    </table>
+    <% } %>
+
+    <table class="table">
+      <thead><tr><th>بند الخدمة (تصنيف الخدمة)</th><th>المخصص للفترة</th><th>الفعلي</th><th>النسبة</th><th>الفرق</th><th>المتوقع لآخر المدة</th><th>مطالبات</th></tr></thead>
       <tbody>
         <% r.categories.forEach((c) => { %>
           <tr>

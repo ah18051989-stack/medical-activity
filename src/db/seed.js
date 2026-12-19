@@ -219,9 +219,9 @@ export function seedDemo(db, q) {
   const insertClaim = db.prepare(`INSERT INTO act_claims
     (claim_no, source_system, employee_no, member_id, contract_id, provider_id, service_id,
      service_date, period_year, period_month, billed_piasters, approved_piasters, patient_share_piasters, paid_piasters, deduction_piasters,
-     status, sector, bucket, care_type, exception_reason, rejection_reason, entered_at, entered_by, medical_reviewed_at, medical_reviewed_by,
+     status, sector, bucket, care_type, service_group, exception_reason, rejection_reason, entered_at, entered_by, medical_reviewed_at, medical_reviewed_by,
      financial_reviewed_at, financial_reviewed_by, settled_at, settled_by)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
 
   const claims = [];
   const RANDOM_REASONS = EXCEPTION_REASONS.filter((r) => r.code !== 'over_max_limit');
@@ -271,7 +271,8 @@ export function seedDemo(db, q) {
     const row = [
       `CLM-2026-${String(claimSeq).padStart(5, '0')}`, 'demo', emp.no, emp.memberId, contractId, provider.id, service.id,
       serviceDate.toISOString().slice(0, 10), 2026, month, billed, approved, patientShare, paid, deduction,
-      st, provider.sector, provider.class === 'gov_insurance' ? 'gov_savings' : provider.class === 'factory_clinic' ? 'factory_savings' : (provider.class || 'network'), service.care, exc, isRejected ? 'الخدمة غير مطابقة للتشخيص' : null,
+      st, provider.sector, provider.class === 'gov_insurance' ? 'gov_savings' : provider.class === 'factory_clinic' ? 'factory_savings' : (provider.class || 'network'), service.care,
+      service.category || 'other', exc, isRejected ? 'الخدمة غير مطابقة للتشخيص' : null,
       iso(entered.getUTCFullYear(), entered.getUTCMonth() + 1, entered.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.data_entry),
       iso(medical.getUTCFullYear(), medical.getUTCMonth() + 1, medical.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.medical_review),
       iso(financial.getUTCFullYear(), financial.getUTCMonth() + 1, financial.getUTCDate(), 9 + ri(0, 6), ri(0, 59)), pick(staff.financial_review),
@@ -362,10 +363,10 @@ export function seedDemo(db, q) {
     q.run(db, `INSERT INTO act_claims
       (claim_no, source_system, employee_no, member_id, contract_id, provider_id, service_id,
        service_date, period_year, period_month, billed_piasters, approved_piasters, patient_share_piasters, paid_piasters,
-       status, sector, bucket, care_type, claimed_piasters, pending_approval)
-      VALUES (?,?,?,?,?,NULL,?,?,?,?,0,0,0,0,'received','external','network',?,?,1)`,
+       status, sector, bucket, care_type, service_group, claimed_piasters, pending_approval)
+      VALUES (?,?,?,?,?,NULL,?,?,?,?,0,0,0,0,'received','external','network',?,?,?,1)`,
       `CLM-2026-${String(claimSeq).padStart(5, '0')}`, 'demo', emp.no, emp.memberId, emp.contractId, svc.id,
-      dateOnly(2026, month, day), 2026, month, svc.care, amount);
+      dateOnly(2026, month, day), 2026, month, svc.care, svc.category || 'other', amount);
   }
 
   // ===== خلل NiceDeer: مبلغ التأمين الصحي الحكومي في DUE_LIMIT =====

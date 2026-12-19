@@ -13,7 +13,8 @@ import {
   hashPassword, verifyPassword, canSee, ROLES, ROLE_PAGES,
 } from './lib/auth.js';
 import { bucketForClass } from './lib/buckets.js';
-import { readProviderSheet, applyProviderSheet } from './lib/provider-sheet.js';
+import { readProviderSheet, applyProviderSheet, readBudgetSplitSheet } from './lib/provider-sheet.js';
+import { budgetLineTarget } from './lib/service-names.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..');
@@ -160,6 +161,45 @@ export function createApp(db) {
   });
 
   app.get('/sources', (req, res) => res.render('sources', { title: 'مصادر الأرقام', data: A.sources(db, q) }));
+
+  // مبلغ ميزانية العقد السنوية — قابل للتعديل من الشاشة
+  app.post('/budget/amount', (req, res) => {
+    if (!['admin', 'manager'].includes(res.locals.user.role)) return res.status(403).send('مش مسموح');
+    const id = Number(req.body.contract_id);
+    const amount = Math.round(Number(req.body.budget || 0) * 100);
+    if (!id || !Number.isFinite(amount) || amount < 0) return res.redirect('/budget');
+    q.run(db, 'UPDATE act_contracts SET budget_piasters = ? WHERE id = ?', amount, id);
+    res.redirect('/budget?ok=' + encodeURIComponent('اتحدثت ميزانية العقد'));
+  });
+
+  // توزيع الميزانية على بنود الخدمة: من شيت يرفعه، أو تعديل يدوي — مش مكتوب في الكود
+  app.post('/budget/split', uploadWithLimit('file', 25, '/budget'), (req, res) => {
+    if (!['admin', 'manager'].includes(res.locals.user.role)) return res.status(403).send('مش مسموح');
+    if (!req.file) return res.redirect('/budget?err=' + encodeURIComponent('مفيش ملف مرفوع'));
+    const tmp = path.join('/tmp', `budget-split-${Date.now()}.xlsx`);
+    try {
+      fs.writeFileSync(tmp, req.file.buffer);
+      const sheets = readBudgetSplitSheet(tmp);
+      if (!sheets.length) throw new Error('مفيش عمود اسم بند وعمود نسبة في الشيت');
+      const { lines } = sheets.sort((a, b) => b.lines.length - a.lines.length)[0];
+      const total = lines.reduce((x, l) => x + l.pct, 0);
+      const contractId = Number(req.body.contract_id) || null;
+      tx(db, () => {
+        q.run(db, contractId ? 'DELETE FROM act_budget_split WHERE contract_id = ?' : 'DELETE FROM act_budget_split WHERE contract_id IS NULL',
+          ...(contractId ? [contractId] : []));
+        for (const l of lines) {
+          const target = budgetLineTarget(l.line);
+          q.run(db, `INSERT INTO act_budget_split (contract_id, line_name, service_group, care_type, pct, note)
+            VALUES (?,?,?,?,?,?)`, contractId, l.line, target.group, target.care, l.pct, 'اترفعت من شيت');
+        }
+      });
+      res.redirect('/budget?ok=' + encodeURIComponent(`اتقري ${lines.length} بند، مجموع النسب ${total}%`));
+    } catch (e) {
+      res.redirect('/budget?err=' + encodeURIComponent(String(e.message || e)));
+    } finally {
+      try { fs.unlinkSync(tmp); } catch { /* الملف المؤقت */ }
+    }
+  });
 
   // حدود البرامج: الحد حد البرنامج، والموظف بيورثه
   app.post('/programs/limits', (req, res) => {

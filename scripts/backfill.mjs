@@ -44,10 +44,12 @@ const out = tx(db, () => {
 
   // (١ب) نوع الخدمة الموحّد: بنعيد حسابه لكل الصفوف من اسم الخدمة (Medright Claim Type / اسم NiceDeer)
   let groupFilled = 0;
-  const rowsForGroup = q.all(db, `SELECT c.id, s.name AS nm
+  const rowsForGroup = q.all(db, `SELECT c.id, s.name AS nm, s.category AS cat
     FROM act_claims c LEFT JOIN act_services s ON s.id = c.service_id`);
   for (const r of rowsForGroup) {
-    const g = canonicalService(r.nm);
+    // تصنيف الخدمة أدق من الاسم، ولو مش موجود بنستنتج من الاسم
+    const byCat = { drug: 'drug', lab: 'lab', rad: 'rad', consult: 'consult', dental: 'dental', optical: 'optical', physio: 'physio', surgery: 'surgery', other: null };
+    const g = (r.cat && byCat[r.cat]) ? { code: byCat[r.cat] } : canonicalService(r.nm);
     const cur = q.get(db, 'SELECT service_group FROM act_claims WHERE id = ?', r.id);
     if (!cur || cur.service_group !== g.code) {
       q.run(db, 'UPDATE act_claims SET service_group = ? WHERE id = ?', g.code, r.id);

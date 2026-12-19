@@ -185,6 +185,19 @@ CREATE TABLE IF NOT EXISTS act_program_limits (
   note               TEXT
 );
 
+-- ===== توزيع الميزانية على بنود الخدمة (نسب أحمد): قابلة للتعديل والرفع من شيت =====
+-- كل بند بيربطه بنوع الخدمة الموحّد (service_group) ونوع الرعاية (مزمن/حاد) عشان الفعلي يتحسب صح.
+-- contract_id فاضي = نفس النسب لكل العقود.
+CREATE TABLE IF NOT EXISTS act_budget_split (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  contract_id   INTEGER REFERENCES act_contracts(id),
+  line_name     TEXT NOT NULL,
+  service_group TEXT,
+  care_type     TEXT,
+  pct           REAL NOT NULL,
+  note          TEXT
+);
+
 -- ===== الحدود: لكل موظف لكل عقد، محسوبة على مدة الوثيقة (مش السنة الميلادية) =====
 CREATE TABLE IF NOT EXISTS act_limits (
   id                 INTEGER PRIMARY KEY AUTOINCREMENT,
