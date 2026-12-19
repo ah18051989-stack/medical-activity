@@ -29,7 +29,7 @@ export const NICEDEER_COLUMNS = [
   { name: 'OPTICAL_LIMIT', use: USE.USED, field: 'limit_optical', ar: 'حد فرعي للنظارات (داخل الحد الكلي).' },
   { name: 'PREGNANCY_LIMIT', use: USE.USED, field: 'limit_pregnancy', ar: 'حد فرعي للحمل (داخل الحد الكلي).' },
   { name: 'DELIVERY_LIMIT', use: USE.USED, field: 'limit_delivery', ar: 'حد فرعي للولادة (داخل الحد الكلي).' },
-  { name: 'DUE_LIMIT', use: USE.USED, field: 'due_limit', ar: 'الحد المستحق/المتبقي — العمود الوحيد اللي بيتحاسب عليه فعليًا.' },
+  { name: 'DUE_LIMIT', use: USE.USED, field: 'due_limit', ar: 'المبلغ المستحق على المجموعة — ده الاستهلاك اللي بيتحسب. (مش حد؛ الحد هو LIMITS_ALL_SERVICES).' },
 
   // ===== الخدمة والتشخيص =====
   { name: 'ACT_NAME', use: USE.USED, field: 'act_name', ar: 'تفصيل الخدمة الفعلي: كشف، مستلزمات، اسم دواء.' },
@@ -57,12 +57,12 @@ export const NICEDEER_COLUMNS = [
   { name: 'DEBIT_MEMO', use: USE.PASS, field: 'debit_memo', ar: 'إشعار الخصم — بننقله زي ما هو.' },
 
   // ===== القيم =====
-  { name: 'TOT_CLAIMED_VALUE', use: USE.USED, field: 'billed', ar: 'إجمالي قيمة الفاتورة قبل أي خصم.' },
+  { name: 'TOT_CLAIMED_VALUE', use: USE.USED, field: 'billed', ar: 'إجمالي قيمة الفاتورة قبل أي خصم — للتدقيق، ومش أساس الاستهلاك.' },
   { name: 'QUANTITY', use: USE.USED, field: 'quantity', ar: 'الكمية.' },
   { name: 'ORIGINAL_COPAY_VALUE', use: USE.USED, field: 'patient_share', ar: 'تحمّل المشترك (الكوباي).' },
   { name: 'DISCOUNT', use: USE.USED, field: 'discount', ar: 'خصم التعاقد.' },
-  { name: 'INS_AMOUNT', use: USE.USED, field: 'ins_amount', ar: 'قيمة الوفر التأميني — بيتخصم منها مبلغ، فمهمة في الحساب.' },
-  { name: 'CLIENT_SHAREE', use: USE.USED, field: 'client_share', ar: 'نصيب الشركة (العميل).' },
+  { name: 'INS_AMOUNT', use: USE.USED, field: 'ins_amount', ar: 'وفورات التأمين الصحي — وعاء لوحده ومش استهلاك.' },
+  { name: 'CLIENT_SHAREE', use: USE.PASS, field: 'client_share', ar: 'نصيب الشركة (العميل) — مش اللي المجموعة بتدفعه، فمش أساس للاستهلاك. بيتنقل للتدقيق.' },
   { name: 'MEMBER_SHARE', use: USE.USED, field: 'member_share', ar: 'نصيب المشترك.' },
   { name: 'DEBIT_VALUE', use: USE.USED, field: 'debit_value', ar: 'القيمة اللي لسه ما اتقفلتش (مديونية مفتوحة).' },
 

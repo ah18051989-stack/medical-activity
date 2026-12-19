@@ -38,7 +38,7 @@ test('المؤشرات الأساسية متسقة', () => {
   assert.equal(sum, o.totals.billed, 'مجموع الأوعية التلاتة = الإجمالي');
   assert.ok(o.totals.govSavings > 0, 'وفورات التأمين الصحي بتتحسب في وعاء لوحده');
   const sectorSum = o.bySector.reduce((s, x) => s + Number(x.amount), 0);
-  assert.equal(sectorSum, o.totals.billed + o.totals.govSavings, 'الأوعية + التأمين الصحي = كل الصفوف');
+  assert.equal(sectorSum, o.totals.billed, 'الأوعية + صفوف التأمين (استهلاكها صفر) = الاستهلاك');
   const excSum = o.exceptionsByReason.reduce((s, x) => s + Number(x.count), 0);
   assert.equal(excSum, o.totals.exceptions, 'عدد الاستثناءات في اللوحة = تفصيل الأسباب');
 });

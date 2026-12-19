@@ -22,7 +22,7 @@ const row = (over = {}) => ({
   BRANCH_NAME: 'الشركة الشرقية', STARTING_DATE: '2026-05-01', EXPIRY_DATE: '2027-04-30', BENEFIT_NAME: 'A - VIP',
   CARD_NO: '100777', MEMBER_ID: 'M-9001', ENG_MEMBER_NAME: 'Ahmed Hosny', DATE_OF_BIRTH: '1989-05-18', AGE: 37,
   COST_CENTER: 'المالية', RELATION_NAME: 'Employee', SERVICE_NAME: 'Dental', LIMITS_ALL_SERVICES: 250000, DENTAL_LIMIT: 15000,
-  OPTICAL_LIMIT: 8000, PREGNANCY_LIMIT: 40000, DELIVERY_LIMIT: 60000, DUE_LIMIT: 240000, ACT_NAME: 'حشو عصب',
+  OPTICAL_LIMIT: 8000, PREGNANCY_LIMIT: 40000, DELIVERY_LIMIT: 60000, DUE_LIMIT: 1400, ACT_NAME: 'حشو عصب',
   DRUG_CATEGORY: 'Local', ICD_CODE: 'K04.0', DESCRIPTION: 'التهاب لب', COMMENTS: 'تمت الموافقة',
   PROVIDER_ID: 'P-77', PROVIDER_ENG_NAME: 'El Araby Hospital', PROVIDER_TYPE_NAME: 'Hospital', INSIDE_ELARABY_GROUP: 'Yes',
   CLAIM_ID: 'AP-2026-001', FORM_ID: 'F-1001', CLAIM_CODE: '', BATCH_ID: 'B-2026-07', TYPE_OF_CLAIM: 'Claim',
@@ -85,8 +85,8 @@ test('الاستيراد: خريطة، تحقق، إدخال، ومنع التك
 
   const claims = q.all(db, 'SELECT form_id, billed_piasters, approved_piasters, patient_share_piasters, status, sector, service_type, act_name FROM act_claims ORDER BY form_id');
   assert.equal(claims.length, 3);
-  assert.equal(Number(claims[0].billed_piasters), 150000, 'المبلغ بالقرش');
-  assert.equal(Number(claims[0].approved_piasters), 140000, 'بعد خصم التعاقد');
+  assert.equal(Number(claims[0].billed_piasters), 140000, 'الاستهلاك = DUE_LIMIT بالقرش');
+  assert.equal(Number(claims[0].approved_piasters), 140000);
   assert.equal(Number(claims[0].patient_share_piasters), 15000);
   assert.equal(claims[0].sector, 'internal', 'INSIDE_ELARABY_GROUP = Yes');
   assert.equal(claims[2].status, 'rejected');

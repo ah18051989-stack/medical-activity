@@ -74,6 +74,9 @@ export function overview(db, q, f) {
 
   const govRow = bySector.find((r) => r.bucket === 'gov_savings') || { amount: 0, claims: 0 };
   const byBucket = bySector.filter((r) => r.bucket !== 'gov_savings');
+  // وفورات التأمين الصحي = INS_AMOUNT في كل الصفوف (بما فيها اللي اتنقلت من DUE_LIMIT)
+  const savings = q.get(db, `SELECT COALESCE(SUM(c.ins_amount_piasters), 0) AS amt
+    FROM act_claims c WHERE ${whereClause(f, 'c', { includeGov: true }).sql}`, ...whereClause(f, 'c', { includeGov: true }).params);
 
   const byCare = q.all(db, `SELECT c.care_type, SUM(c.billed_piasters) AS amount, COUNT(*) AS claims
     FROM act_claims c WHERE ${w.sql} GROUP BY c.care_type`, ...w.params);
@@ -111,7 +114,7 @@ export function overview(db, q, f) {
       rejectionRate: claimsCount ? n(totals.rejected) / claimsCount : 0,
       exceptions: n(exc.c),
       exceptionsAmount: n(exc.amt),
-      govSavings: n(govRow.amount),
+      govSavings: n(savings.amt),
       govSavingsClaims: n(govRow.claims),
       budget: budgetForPeriod,
       utilization: budgetForPeriod ? n(totals.billed) / budgetForPeriod : 0,

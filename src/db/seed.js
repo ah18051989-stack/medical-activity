@@ -327,6 +327,12 @@ export function seedDemo(db, q) {
     }
   }
 
+  // ===== خلل NiceDeer: مبلغ التأمين الصحي الحكومي في DUE_LIMIT =====
+  // بننقله لـINS_AMOUNT (وفر) وبنصفّر الاستهلاك للصفوف دي — قبل أي حساب للحدود والاستثناءات
+  q.run(db, `UPDATE act_claims SET ins_amount_piasters = billed_piasters, billed_piasters = 0,
+      approved_piasters = 0, paid_piasters = 0, patient_share_piasters = 0
+    WHERE bucket = 'gov_savings'`);
+
   // ===== الاستثناءات =====
   claims.forEach((c, i) => {
     const reason = EXCEPTION_REASONS.find((x) => x.code === c.reason);

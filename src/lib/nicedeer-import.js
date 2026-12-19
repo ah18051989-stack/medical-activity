@@ -126,7 +126,7 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
     VALUES (?,?,?,?,0,0,'running','')`, sourceSystem, 'claims', filename, sheet.rows.length);
   const importId = importRow.lastId;
 
-  const stats = { rows: 0, inserted: 0, skipped: 0, duplicates: 0, members: 0, providers: 0, services: 0, rejected: 0, exceptions: 0 };
+  const stats = { rows: 0, inserted: 0, skipped: 0, duplicates: 0, members: 0, providers: 0, services: 0, rejected: 0, exceptions: 0, movedRows: 0, movedAmount: 0 };
   const memberCache = new Map();
   const providerCache = new Map();
   const serviceCache = new Map();
@@ -150,7 +150,7 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
         clean(get('dob')) ? Number(clean(get('dob')).slice(0, 4)) : null, null,
         clean(get('member_id_ext')) || null, company, plan, clean(get('cost_center')) || null, clean(get('relation_name')) || null,
         clean(get('dob')) || null, Number(get('age')) || null,
-        money(get('limit_all_services')), money(get('due_limit')),
+        money(get('limit_all_services')), money(get('limit_all_services')),
         money(get('limit_dental')), money(get('limit_optical')), money(get('limit_pregnancy')), money(get('limit_delivery')),
         parseDate(get('policy_start')), parseDate(get('policy_end')));
       member = { id: r.lastId };
@@ -166,13 +166,15 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
     const name = clean(get('provider_name')) || 'غير محدد';
     const key = extId || name;
     if (providerCache.has(key)) return providerCache.get(key);
-    let p = extId ? q.get(db, 'SELECT id FROM act_providers WHERE code = ?', extId) : q.get(db, 'SELECT id FROM act_providers WHERE name = ?', name);
+    let p = extId ? q.get(db, 'SELECT id, class FROM act_providers WHERE code = ?', extId) : q.get(db, 'SELECT id, class FROM act_providers WHERE name = ?', name);
     if (!p) {
       const inside = /^yes$/i.test(clean(get('sector')));
-      const r = q.run(db, `INSERT INTO act_providers (code, name, type, region, sector, settlement_days)
-        VALUES (?,?,?,?,?,?)`, extId || null, name, (clean(get('provider_type')) || 'hospital').toLowerCase().includes('lab') ? 'lab' : 'hospital',
-        null, inside ? 'internal' : 'external', 60);
-      p = { id: r.lastId };
+      const isGov = /تأمين صحي|health insurance|gov/i.test(name);
+      const cls = isGov ? 'gov_insurance' : (inside ? 'medical_sector' : 'network');
+      const r = q.run(db, `INSERT INTO act_providers (code, name, type, region, sector, class, settlement_days)
+        VALUES (?,?,?,?,?,?,?)`, extId || null, name, (clean(get('provider_type')) || 'hospital').toLowerCase().includes('lab') ? 'lab' : 'hospital',
+        null, inside || isGov ? 'internal' : 'external', cls, 60);
+      p = { id: r.lastId, class: cls };
       stats.providers += 1;
     }
     providerCache.set(key, p);
@@ -201,16 +203,17 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
     const get = (f) => (map[f] == null ? '' : row[map[f]]);
     const card = clean(get('employee_no'));
     const date = parseDate(get('service_date'));
-    const billed = money(get('billed'));
+    const claimed = money(get('billed'));
+    let due = money(get('due_limit'));
+    let ins = money(get('ins_amount'));
     const formId = clean(get('form_id'));
-    if (!card || !date || billed <= 0) { stats.skipped += 1; continue; }
+    if (!card || !date || (due <= 0 && claimed <= 0)) { stats.skipped += 1; continue; }
     if (formId && q.get(db, 'SELECT id FROM act_claims WHERE form_id = ?', formId)) { stats.duplicates += 1; continue; }
 
     const member = getMember(card, clean(get('member_name')), row);
     const provider = getProvider(row);
     const service = getService(row);
     const discount = money(get('discount'));
-    const ins = money(get('ins_amount'));
     const patientShare = money(get('patient_share')) || money(get('member_share'));
     const debit = money(get('debit_value'));
     const status = statusOf(get('service_status'), debit);
@@ -218,20 +221,30 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
     const claimType = clean(get('claim_type')) || 'Claim';
     const [y, mo] = date.split('-').map(Number);
 
+    // خلل NiceDeer: مبلغ التأمين الصحي الحكومي بييجي في DUE_LIMIT.
+    // بننقله لـINS_AMOUNT وبيتحسب وفر، ومش استهلاك أبدًا.
+    if (provider.class === 'gov_insurance' && due > 0) {
+      ins += due;
+      stats.movedRows += 1;
+      stats.movedAmount += due;
+      due = 0;
+    }
+
     const claimNo = formId ? `ND-${formId}` : `ND-${card}-${date}-${stats.rows}`;
     q.run(db, `INSERT INTO act_claims
       (claim_no, source_system, source_file_id, employee_no, member_name, contract_id, provider_id, provider_name_raw, service_id, service_name_raw,
        service_date, period_year, period_month, billed_piasters, approved_piasters, patient_share_piasters, paid_piasters, deduction_piasters,
-       status, sector, care_type, exception_reason, rejection_reason, settled_at,
+       status, sector, bucket, care_type, exception_reason, rejection_reason, settled_at,
        form_id, approval_no, visit_no, batch_no, claim_type, service_status, service_type, act_name, drug_category, icd_code, diagnosis_text,
        comments, provider_ext_id, provider_type, company_name, plan_name, cost_center, relation_name, member_id_ext, dob, age, quantity,
        discount_piasters, ins_amount_piasters, client_share_piasters, member_share_piasters, debit_value_piasters,
-       receiving_date, eff_date, cancel_date, is_exception_fund, is_from_pef, nd_claim_id, debit_memo, raw)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+       receiving_date, eff_date, cancel_date, is_exception_fund, is_from_pef, nd_claim_id, debit_memo, raw, claimed_piasters)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       claimNo, sourceSystem, importId, card, clean(get('member_name')) || card, contract.id, provider.id, clean(get('provider_name')) || null,
       service.id, clean(get('act_name')) || clean(get('service_type')) || null, date, y, mo,
-      billed, Math.max(billed - discount, 0), patientShare, Math.max(billed - debit, 0), discount,
-      status, /^yes$/i.test(clean(get('sector'))) ? 'internal' : 'external', 'acute',
+      due, due, patientShare, Math.max(due - debit, 0), discount,
+      status, /^yes$/i.test(clean(get('sector'))) ? 'internal' : 'external',
+      provider.class === 'gov_insurance' ? 'gov_savings' : (provider.class || 'network'), 'acute',
       isException ? 'استثناء من وعاء الاستثناءات' : null, status === 'rejected' ? clean(get('service_status')) : null,
       clean(get('receiving_date')) ? parseDate(get('receiving_date')) : null,
       formId || null, clean(get('approval_no')) || null, clean(get('visit_no')) || null, clean(get('batch_no')) || null,
@@ -244,7 +257,7 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
       discount, ins, money(get('client_share')), money(get('member_share')), debit,
       parseDate(get('receiving_date')), parseDate(get('eff_date')), parseDate(get('cancel_date')),
       clean(get('is_exception_fund')) || null, clean(get('is_from_pef')) || null, clean(get('nd_claim_id')) || null,
-      clean(get('debit_memo')) || null, JSON.stringify(row));
+      clean(get('debit_memo')) || null, JSON.stringify(row), claimed);
     stats.inserted += 1;
     if (status === 'rejected') stats.rejected += 1;
     if (isException) stats.exceptions += 1;
@@ -253,7 +266,7 @@ export function importSheet(db, sheet, { map, contractCode = 'DELTA', filename =
 
   q.run(db, `UPDATE act_imports SET rows_inserted = ?, rows_skipped = ?, status = 'done', note = ?
     WHERE id = ?`, stats.inserted, stats.skipped + stats.duplicates,
-    `متكرر: ${stats.duplicates} · مشتركين جداد: ${stats.members} · مقدمين: ${stats.providers} · خدمات: ${stats.services}`, importId);
+    `متكرر: ${stats.duplicates} · مشتركين جداد: ${stats.members} · مقدمين: ${stats.providers} · خدمات: ${stats.services} · صفوف تأمين صحي اتنقلت من DUE_LIMIT لـINS_AMOUNT: ${stats.movedRows} بمبلغ ${(stats.movedAmount / 100).toFixed(2)} ج.م`, importId);
 
   return stats;
 }
