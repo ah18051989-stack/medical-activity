@@ -9,6 +9,8 @@
     "seed": "node scripts/seed-demo.mjs",
     "backfill": "node scripts/backfill.mjs",
     "inspect": "node scripts/inspect-file.mjs",
+    "import:nicedeer": "node scripts/import-nicedeer.mjs",
+    "import:medright": "node scripts/import-medright.mjs",
     "test": "node --test test/*.mjs"
   },
   "dependencies": {
