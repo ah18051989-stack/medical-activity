@@ -50,6 +50,13 @@ export function createApp(db) {
 
   // فحص الصحة لازم يرد فورًا: التطبيق متزامن، فأي استعلام هنا ممكن يتأخر
   // ورا صفحة تقيلة ويخلي Render يفصل النسخة (ده اللي حصل بعد تحميل 1.15 مليون صف).
+  // المانيفست بنوع محتوى صريح
+  app.get('/manifest.webmanifest', (req, res) => {
+    res.type('application/manifest+json');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(root, 'public', 'manifest.webmanifest'));
+  });
+
   app.get('/healthz', (req, res) => {
     res.json({ ok: true, version: config.version, driver: db.driver });
   });

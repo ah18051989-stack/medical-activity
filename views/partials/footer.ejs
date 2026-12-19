@@ -3,5 +3,24 @@
   <span>منصة إدارة النشاط الطبي — نسخة <b><%= config.version %></b></span>
   <span>كل رقم في الصفحة جنبه مصدره · <a href="/sources">مصادر الأرقام</a></span>
 </footer>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+  }
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    window.__installPrompt = e;
+    const btn = document.getElementById('install-btn');
+    if (btn) btn.hidden = false;
+  });
+  document.addEventListener('click', async (ev) => {
+    const btn = ev.target.closest && ev.target.closest('#install-btn');
+    if (!btn || !window.__installPrompt) return;
+    window.__installPrompt.prompt();
+    await (window.__installPrompt.userChoice || Promise.resolve()).catch(() => {});
+    window.__installPrompt = null;
+    btn.hidden = true;
+  });
+</script>
 </body>
 </html>

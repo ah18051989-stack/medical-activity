@@ -181,3 +181,12 @@ main { margin-inline-start: 244px; padding: 20px 26px 40px; }
 .user-chip span small { font-size: 10px; color: #9fb6c4; }
 .user-chip button { font-family: inherit; font-size: 11px; background: rgba(255,255,255,.12); color: #dbe7ee; border: 0; padding: 4px 9px; border-radius: 7px; cursor: pointer; }
 .user-chip button:hover { background: rgba(255,255,255,.2); }
+
+/* زر تثبيت التطبيق على الموبايل */
+.install-btn {
+  margin: 10px 0 4px; width: 100%; padding: 9px 10px; border-radius: 10px; cursor: pointer;
+  background: rgba(34, 211, 238, .12); color: #b8ecf7; border: 1px solid rgba(34, 211, 238, .35);
+  font-family: inherit; font-size: 12.5px; font-weight: 700;
+}
+.install-btn:hover { background: rgba(34, 211, 238, .2); }
+@media (display-mode: standalone) { .install-btn { display: none !important; } }

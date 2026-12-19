@@ -1,0 +1,18 @@
+{
+  "name": "منصة إدارة النشاط الطبي",
+  "short_name": "النشاط الطبي",
+  "description": "لوحة إدارة النشاط الطبي: الميزانية مقابل الفعلي، الاستهلاك، العقود، ومقدمو الخدمة.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f3f6f8",
+  "theme_color": "#0b2b3c",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

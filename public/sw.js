@@ -1,0 +1,61 @@
+// Service worker: بيخزّن «قشرة التطبيق» بس (ستايل وأيقونات ومانيفست وشاشة انقطاع الاتصال).
+// ممنوع تمامًا تخزين أي صفحة فيها أرقام أو أي استجابة بيانات: رقم قديم في داشبورد مطالبات
+// أخطر من مفيش رقم. أي طلب صفحة بيتم من الشبكة، ولو الشبكة واقعة بنعرض شاشة تقول كده بصراحة.
+const SHELL_CACHE = 'mat-shell-v1';
+const SHELL = [
+  '/style.css',
+  '/manifest.webmanifest',
+  '/offline.html',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/maskable-512.png',
+  '/icons/apple-touch-icon.png',
+];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== SHELL_CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  // صفحات: شبكة بس. مفيش كاش خالص. لو الشبكة واقعة، شاشة تقول إن مفيش اتصال.
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request).catch(() => caches.match('/offline.html')),
+    );
+    return;
+  }
+
+  // ملفات ثابتة: من الكاش، وبنحدّثها من الشبكة في الخلفية
+  const isShell = SHELL.includes(url.pathname);
+  if (isShell) {
+    event.respondWith(
+      caches.match(request).then((cached) => {
+        const network = fetch(request).then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(SHELL_CACHE).then((cache) => cache.put(request, copy));
+          }
+          return res;
+        }).catch(() => cached);
+        return cached || network;
+      }),
+    );
+  }
+  // أي حاجة تانية (بيانات/تقارير) بتعدي للشبكة زي ما هي، من غير كاش
+});

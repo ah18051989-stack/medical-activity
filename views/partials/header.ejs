@@ -5,6 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title><%= title %> — منصة إدارة النشاط الطبي</title>
   <link rel="stylesheet" href="/style.css">
+  <meta name="theme-color" content="#0b2b3c">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="النشاط الطبي">
+
 </head>
 <body>
 <aside class="sidebar">
@@ -19,6 +27,7 @@
       </a>
     <% }) %>
   </nav>
+  <button id="install-btn" class="install-btn" hidden>⤓ ثبّت التطبيق على الموبايل</button>
   <div class="side-foot">
     <% if (meta.demo) { %><span class="badge demo">بيانات تجريبية</span><% } %>
     <small>حتى <%= fmt.dateAr(meta.as_of) %> · v<%= config.version %></small>
