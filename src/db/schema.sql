@@ -128,6 +128,7 @@ CREATE TABLE IF NOT EXISTS act_claims (
   bucket                 TEXT NOT NULL DEFAULT 'network',
   care_type              TEXT NOT NULL DEFAULT 'acute' CHECK (care_type IN ('chronic','acute')),
   service_group          TEXT,
+  sub_product            TEXT,
   exception_reason       TEXT,
   rejection_reason       TEXT,
   approval_no            TEXT,

@@ -83,6 +83,7 @@ const COLUMN_UPGRADES = [
   ['act_claims', 'pending_approval', 'INTEGER NOT NULL DEFAULT 0'],
   ['act_claims', 'preexisting', 'INTEGER NOT NULL DEFAULT 0'],
   ['act_claims', 'service_group', 'TEXT'],
+  ['act_claims', 'sub_product', 'TEXT'],
   ['act_claims', 'program_id', 'INTEGER'],
   ['act_claims', 'approval_type_id', 'INTEGER'],
   ['act_claims', 'recovery_id', 'INTEGER'],

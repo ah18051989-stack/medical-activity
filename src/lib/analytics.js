@@ -105,7 +105,10 @@ export function overview(db, q, f) {
   const savingsQ = (bucket) => q.get(db, `SELECT COALESCE(SUM(c.ins_amount_piasters), 0) AS amt
     FROM act_claims c WHERE ${whereClause(f, 'c', { includeGov: true }).sql} AND c.bucket = ?`, ...whereClause(f, 'c', { includeGov: true }).params, bucket);
   const savings = savingsQ('gov_savings');
-  const factorySavings = savingsQ('factory_savings');
+  // عيادات المصانع بتتقاس من عمود الـDue (نايس دير DUE_LIMIT، وميدرايت Insurance Share) — اللي هو الـbilled عندنا
+  const factorySavings = q.get(db, `SELECT COALESCE(SUM(c.billed_piasters), 0) AS amt
+    FROM act_claims c WHERE ${whereClause(f, 'c', { includeGov: true }).sql} AND c.bucket = 'factory_savings'`,
+    ...whereClause(f, 'c', { includeGov: true }).params);
 
   // موافقات لسه ما اتصرفتش (مقدم خدمة فاضي): بتتحفظ ومش بتدخل الاستهلاك
   const mr = monthRange(f);
@@ -322,7 +325,10 @@ export function sectorAnalysis(db, q, f) {
   const byCategory = q.all(db, `SELECT s.category, c.bucket, SUM(c.billed_piasters) AS amount
     FROM act_claims c JOIN act_services s ON s.id = c.service_id WHERE ${wAll.sql} GROUP BY s.category, c.bucket`, ...wAll.params);
   // الوفورات بتتقاس بالـins_amount زي اللوحة بالظبط، مش بالـbilled (اللي بيكون صفر في صفوف التأمين الحكومي)
-  const savingsRows = q.all(db, `SELECT c.bucket, COALESCE(SUM(c.ins_amount_piasters), 0) AS amount, COUNT(*) AS claims
+  const savingsRows = q.all(db, `SELECT c.bucket,
+      CASE WHEN c.bucket = 'factory_savings' THEN COALESCE(SUM(c.billed_piasters), 0)
+           ELSE COALESCE(SUM(c.ins_amount_piasters), 0) END AS amount,
+      COUNT(*) AS claims
     FROM act_claims c WHERE ${wAll.sql} AND c.bucket IN ('gov_savings','factory_savings') GROUP BY c.bucket`, ...wAll.params);
   const savings = {
     gov: Number((savingsRows.find((r) => r.bucket === 'gov_savings') || {}).amount || 0),

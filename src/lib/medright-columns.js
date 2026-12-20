@@ -18,6 +18,7 @@ export const MEDRIGHT_COLUMNS = [
   { name: 'CLAIM FORM ID', use: USE.USED, field: 'form_id', ar: 'رقم فورم المطالبة: الفورم الواحد بيحمل أكتر من سطر خدمة، فمش مفتاح لوحده — المفتاح = الفورم + سطر الخدمة.' },
   { name: 'APPROVAL ID', use: USE.USED, field: 'approval_no', ar: 'رقم الموافقة.' },
   { name: 'APPROVAL STATUS', use: USE.USED, field: 'approval_status', ar: 'حالة الموافقة عند Medright: مقبولة ولا مرفوضة — بيحدد حالة المطالبة في المنصة.' },
+  { name: 'SUB PRODUCT DETAIL NAME', use: USE.USED, field: 'sub_product', ar: 'المنتج الفرعي: بيقول نوع الخدمة بالتفصيل، ومنه بنعرف الولادة القيصرية (Cesarean Delivery) من الطبيعية (Normal Delivery).' },
   { name: 'CLAIM TYPE', use: USE.USED, field: 'service_group', ar: 'نوع المطالبة = نوع الخدمة، وهو البُعد الموحّد اللي كل التقارير بتتجمع عليه (وبيترجم له اسم خدمة NiceDeer).' },
   { name: 'PRESCRIPTION ID', use: USE.PASS, field: 'prescription_id', ar: 'كود الزيارة الإلكتروني (مع Prescription Code). Medright لسه بادئة بيه قريب، فمش كل خدمة عندها واحد — مش مفتاح ومش بيمنع التكرار.' },
   { name: 'PRESCRIPTION CODE', use: USE.PASS, field: 'prescription_code', ar: 'كود الزيارة الإلكتروني — بيتنقل للتدقيق، مش مفتاح.' },
