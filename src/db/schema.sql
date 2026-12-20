@@ -116,6 +116,7 @@ CREATE TABLE IF NOT EXISTS act_claims (
   period_month           INTEGER NOT NULL,
   billed_piasters        INTEGER NOT NULL DEFAULT 0,
   approved_piasters      INTEGER NOT NULL DEFAULT 0,
+  due_piasters           INTEGER,
   patient_share_piasters INTEGER NOT NULL DEFAULT 0,
   paid_piasters          INTEGER NOT NULL DEFAULT 0,
   deduction_piasters     INTEGER NOT NULL DEFAULT 0,

@@ -48,6 +48,8 @@ export function openDb(dbPath, opts = {}) {
 
 // أعمدة بتتضاف للجداول الموجودة (ترقية قاعدة قديمة من غير فقد بيانات)
 const COLUMN_UPGRADES = [
+  // عمود الـDue في الشكل الموحّد: بيتحفظ جنب القيمة، والقيمة هي الاستهلاك
+  ['act_claims', 'due_piasters', 'INTEGER'],
   // أعضاء
   ['act_members', 'member_id_ext', 'TEXT'],
   ['act_members', 'company_name', 'TEXT'],
