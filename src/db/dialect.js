@@ -3,7 +3,9 @@
 
 // جداول مفيهاش عمود id (مفتاح أساسي مركّب أو نصي)
 // جداول مفتاحها الأساسي مش id — على Postgres مينفعش نضيف RETURNING id لها
-export const TABLES_WITHOUT_ID = new Set(['sessions', 'pre_authorization_services', 'act_sessions', 'act_meta']);
+export const TABLES_WITHOUT_ID = new Set(['sessions', 'pre_authorization_services', 'act_sessions', 'act_meta',
+  'act_agg_core', 'act_agg_employee', 'act_agg_service', 'act_agg_org', 'act_agg_member_month',
+  'act_agg_case_month', 'act_agg_staff', 'act_agg_meta', 'act_agg_pending']);
 
 // تحويل علامات الاستفهام لترقيم Postgres، مع تجاهل اللي جوه النصوص والتعليقات
 export function convertPlaceholders(sql) {

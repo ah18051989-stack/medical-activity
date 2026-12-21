@@ -42,8 +42,14 @@ for (const [approval, lines] of cases) {
   const d = db.get(approval) || null;
   const match = d != null && Math.abs(d.amt - fileAmt) < 0.01;
   if (match) ok += 1; else bad += 1;
+  const workIds = [...new Set(lines.map((l) => l.work_id).filter(Boolean))];
+  const cards = [...new Set(lines.map((l) => l.card).filter(Boolean))];
   out.push({
     approval,
+    workId: workIds.join(' · '),
+    workIdCount: workIds.length,
+    cardNo: cards.join(' · '),
+    cardCount: cards.length,
     date: lines[0].date,
     type: lines[0].claim_type === 'Cesarean' ? 'قيصري' : 'طبيعي',
     org: lines[0].org,

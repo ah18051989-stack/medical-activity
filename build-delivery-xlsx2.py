@@ -4,7 +4,7 @@ import xlsxwriter
 D = json.load(open('/tmp/dl-final.json'))
 cases = D['cases']
 dropped = D['dropped']
-OUT = '/downloads/ولادات-ميدرايت-بيان-الموافقات-2026-12-20.xlsx'
+OUT = '/downloads/ولادات-ميدرايت-بيان-الموافقات-2026-12-20-workid-card.xlsx'
 
 wb = xlsxwriter.Workbook(OUT)
 hdr = wb.add_format({'bold': True, 'font_color': 'white', 'bg_color': '#1F4E5F', 'align': 'center', 'valign': 'vcenter', 'border': 1})
@@ -22,8 +22,8 @@ tot_txt = wb.add_format({'bold': True, 'bg_color': '#1F4E5F', 'font_color': 'whi
 
 ws = wb.add_worksheet('بيان الولادات')
 ws.right_to_left()
-cols = ['رقم الموافقة', 'التاريخ', 'الموظف', 'المقدم', 'العقد', 'النوع', 'البيان', 'القيمة (ج.م)', 'سطور الموافقة']
-widths = [15, 12, 36, 32, 20, 9, 30, 14, 12]
+cols = ['رقم الموافقة', 'التاريخ', 'الموظف', 'Work ID', 'رقم الكارنيه', 'المقدم', 'العقد', 'النوع', 'البيان', 'القيمة (ج.م)', 'سطور الموافقة']
+widths = [15, 12, 34, 13, 14, 30, 19, 9, 30, 14, 12]
 for i, (c, w) in enumerate(zip(cols, widths)):
     ws.set_column(i, i, w)
     ws.write(0, i, c, hdr)
@@ -34,32 +34,30 @@ for c in cases:
     ws.write_string(r, 0, c['approval'], case_f)
     ws.write_string(r, 1, c['date'], case_f)
     ws.write_string(r, 2, c['patient'], case_f)
-    ws.write_string(r, 3, c['provider'], case_f)
-    ws.write_string(r, 4, c['org'], case_f)
-    ws.write_string(r, 5, c['type'], case_f)
-    ws.write_string(r, 6, f"إجمالي الموافقة ({c['deliveryLines']} سطر ولادة)", case_f)
-    ws.write_number(r, 7, c['amount'], case_money)
-    ws.write_number(r, 8, c['deliveryLines'], case_num)
+    ws.write_string(r, 3, c.get('workId') or '', case_f)
+    ws.write_string(r, 4, c.get('cardNo') or '', case_f)
+    ws.write_string(r, 5, c['provider'], case_f)
+    ws.write_string(r, 6, c['org'], case_f)
+    ws.write_string(r, 7, c['type'], case_f)
+    ws.write_string(r, 8, f"إجمالي الموافقة ({c['deliveryLines']} سطر ولادة)", case_f)
+    ws.write_number(r, 9, c['amount'], case_money)
+    ws.write_number(r, 10, c['deliveryLines'], case_num)
     r += 1
     for ln in c['lines']:
-        ws.write_blank(r, 0, None, line_txt)
-        ws.write_blank(r, 1, None, line_txt)
-        ws.write_blank(r, 2, None, line_txt)
-        ws.write_blank(r, 3, None, line_txt)
-        ws.write_blank(r, 4, None, line_txt)
-        ws.write_blank(r, 5, None, line_txt)
-        ws.write_string(r, 6, ln['service'] or '(بدون اسم خدمة)', line_txt)
-        ws.write_number(r, 7, ln['amount'], line_money)
-        ws.write_blank(r, 8, None, line_txt)
+        for col in range(8):
+            ws.write_blank(r, col, None, line_txt)
+        ws.write_string(r, 8, ln['service'] or '(بدون اسم خدمة)', line_txt)
+        ws.write_number(r, 9, ln['amount'], line_money)
+        ws.write_blank(r, 10, None, line_txt)
         r += 1
     r += 0
 
 total = sum(c['amount'] for c in cases)
 ws.write_string(r, 0, 'الإجمالي', tot_txt)
-for i in range(1, 7):
+for i in range(1, 9):
     ws.write_blank(r, i, None, tot_txt)
-ws.write_number(r, 7, total, tot_f)
-ws.write_number(r, 8, sum(c['deliveryLines'] for c in cases), tot_txt)
+ws.write_number(r, 9, total, tot_f)
+ws.write_number(r, 10, sum(c['deliveryLines'] for c in cases), tot_txt)
 ws.autofilter(0, 0, r - 1, len(cols) - 1)
 ws.set_landscape()
 ws.set_paper(9)

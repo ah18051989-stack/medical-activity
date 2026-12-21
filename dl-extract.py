@@ -19,6 +19,8 @@ for f in files:
                 'date': (row.get('Accident Date') or '').strip(),
                 'patient': (row.get('Insured Full Name [Loc.]') or row.get('Insured Full Name [For.]') or '').strip(),
                 'card': (row.get('Card Number') or '').strip(),
+                'work_id': (row.get('Work ID') or '').strip(),
+                'identity': (row.get('Identity') or '').strip(),
                 'provider': (row.get('Main Provider Name') or '').strip(),
                 'org': (row.get('Client Organization Name') or '').strip(),
                 'claim_type': ct,
@@ -32,18 +34,15 @@ for f in files:
             })
 
 print('delivery lines', len(rows))
-by = collections.Counter((r['claim_type'], r['org']) for r in rows)
-for k, v in sorted(by.items()):
-    print(' ', k, v)
-
-zero = [r for r in rows if r['ins_share'] <= 0]
-print('zero-value lines', len(zero), 'of which type', collections.Counter(r['claim_type'] for r in zero))
-pos = [r for r in rows if r['ins_share'] > 0]
-print('positive lines', len(pos), 'amount', round(sum(r['ins_share'] for r in pos), 2))
-cases = collections.defaultdict(list)
-for r in pos:
-    cases[r['approval']].append(r)
-print('cases (positive)', len(cases), 'by type', collections.Counter(v[0]['claim_type'] for v in cases.values()))
-for a, v in sorted(cases.items(), key=lambda kv: kv[1][0]['date']):
-    print(f"  {a} {v[0]['date']} {v[0]['claim_type']:15} {v[0]['org'][:28]:30} lines={len(v)} amount={sum(x['ins_share'] for x in v):,.2f}")
+print('rows with work_id:', sum(1 for r in rows if r['work_id']))
+print('rows without work_id:', sum(1 for r in rows if not r['work_id']))
+print('distinct work ids:', sorted({r['work_id'] for r in rows if r['work_id']}))
+print('work_id == card for all?', all(r['work_id'] == r['card'] for r in rows))
+for r in rows[:8]:
+    print(f"  {r['approval']} card={r['card']:>12} work={r['work_id']:>12} {r['patient'][:30]:32} {r['claim_type']}")
+per = collections.defaultdict(set)
+for r in rows:
+    per[r['approval']].add(r['work_id'])
+multi = {k: v for k, v in per.items() if len(v) > 1}
+print('approvals with >1 work id:', len(multi), multi)
 json.dump(rows, open('/tmp/dl-rows.json', 'w'), ensure_ascii=False)

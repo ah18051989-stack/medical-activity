@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { q, tx } from './db/index.js';
 import { config } from './config.js';
-import * as A from './lib/analytics.js';
+import * as A from './lib/analytics-agg.js';
 import * as fmt from './lib/fmt.js';
 import * as charts from './lib/charts.js';
 import {

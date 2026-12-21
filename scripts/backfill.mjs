@@ -7,6 +7,7 @@ import { config } from '../src/config.js';
 import { openDb, migrate, q, tx } from '../src/db/index.js';
 import { canonicalService } from '../src/lib/service-names.js';
 import { rebuildCanonicalKeys } from '../src/lib/provider-identity.js';
+import { rebuildAggregates, verifyAggregates } from '../src/lib/aggregates.js';
 
 const db = openDb(config.dbPath);
 migrate(db);
@@ -123,6 +124,15 @@ const out = tx(db, () => {
 });
 
 console.log(JSON.stringify(out, null, 2));
+
+// (٤) جداول التجميع اللي الشاشات بتقرا منها — بتتبنى بعد أي تغيير
+const agg = rebuildAggregates(db, { q, logger: (m) => console.log('تجميع', JSON.stringify(m)) });
+const check = verifyAggregates(db, q);
+console.log('التجميع مطابق 100%:', check.ok, '· الجداول:', JSON.stringify(agg.touched));
+if (!check.ok) {
+  for (const c of check.checks.filter((x) => !x.ok)) console.error('فرق في', c.name, c.stored, '≠', c.live);
+  process.exit(3);
+}
 const bad = out.consistency.claimsTotalEqualsBucketSplit === false
   || out.consistency.claimsTotalEqualsSectorSplit === false
   || out.consistency.claimExceptionsMatchExceptionRows === false

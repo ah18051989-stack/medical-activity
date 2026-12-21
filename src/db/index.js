@@ -50,6 +50,11 @@ export function openDb(dbPath, opts = {}) {
 const COLUMN_UPGRADES = [
   // عمود الـDue في الشكل الموحّد: بيتحفظ جنب القيمة، والقيمة هي الاستهلاك
   ['act_claims', 'due_piasters', 'INTEGER'],
+  ['act_agg_employee', 'cons_lines', 'INTEGER'],
+  ['act_agg_employee', 'cons_billed', 'INTEGER'],
+  ['act_agg_employee', 'cons_chronic_billed', 'INTEGER'],
+  ['act_agg_employee', 'cons_internal_billed', 'INTEGER'],
+  ['act_agg_employee', 'cons_last_date', 'TEXT'],
   // أعضاء
   ['act_members', 'member_id_ext', 'TEXT'],
   ['act_members', 'company_name', 'TEXT'],
@@ -92,7 +97,9 @@ const COLUMN_UPGRADES = [
 ];
 
 export function migrate(db, schemaPath = path.join(here, 'schema.sql')) {
-  const schema = fs.readFileSync(schemaPath, 'utf8');
+  // ملف المخطط الأساسي + ملف جداول التجميع
+  const files = [schemaPath, path.join(here, 'schema-agg.sql')].filter((p) => fs.existsSync(p));
+  const schema = files.map((p) => fs.readFileSync(p, 'utf8')).join('\n');
   if (db.driver === 'pg') {
     for (const st of splitStatements(toPgDdl(schema))) db.exec(`${st};`);
     for (const [table, column, type] of COLUMN_UPGRADES) {
