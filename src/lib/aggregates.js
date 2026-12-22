@@ -82,8 +82,8 @@ export function rebuildAggregates(db, { contractId = null, providerId = null, q 
 
   for (const table of SCOPED_TABLES) {
     if (!contractId && !providerId) {
-      // البناء الكامل: TRUNCATE بيرجّع المساحة فورًا، وDELETE بيسيب صفوف ميتة محتاجة مساحة زيادة
-      q.run(db, `TRUNCATE TABLE ${table}`);
+      // البناء الكامل: TRUNCATE بيرجّع المساحة فورًا في Postgres، وDELETE في SQLite (مفيش TRUNCATE)
+      q.run(db, db.driver === 'pg' ? `TRUNCATE TABLE ${table}` : `DELETE FROM ${table}`);
     } else {
       const d = delWhere(table, scope);
       q.run(db, `DELETE FROM ${table} ${d.sql}`, ...d.params);

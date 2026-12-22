@@ -98,7 +98,7 @@ const COLUMN_UPGRADES = [
 
 export function migrate(db, schemaPath = path.join(here, 'schema.sql')) {
   // ملف المخطط الأساسي + ملف جداول التجميع
-  const files = [schemaPath, path.join(here, 'schema-agg.sql')].filter((p) => fs.existsSync(p));
+  const files = [schemaPath, path.join(here, 'schema-agg.sql'), path.join(here, 'schema-extra.sql')].filter((p) => fs.existsSync(p));
   const schema = files.map((p) => fs.readFileSync(p, 'utf8')).join('\n');
   if (db.driver === 'pg') {
     for (const st of splitStatements(toPgDdl(schema))) db.exec(`${st};`);
