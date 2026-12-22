@@ -13,6 +13,7 @@ const opt = (n) => { const i = args.indexOf(`--${n}`); return i >= 0 ? args[i + 
 if (!dir) { console.error('لازم مجلد النسخة'); process.exit(1); }
 
 const url = opt('database-url') || process.env.DATABASE_URL || '';
+const doTruncate = args.includes('--truncate');
 const sqlitePath = opt('sqlite');
 const db = sqlitePath
   ? openDb(sqlitePath)
@@ -65,6 +66,9 @@ const order2 = only ? order.filter((t) => only.has(t)) : order;
 if (db.driver === 'sqlite') db.exec('PRAGMA foreign_keys = OFF');
 for (const table of order2) {
   const info = manifest.tables[table];
+  if (doTruncate) {
+    q.run(db, db.driver === 'pg' ? `TRUNCATE TABLE ${table} CASCADE` : `DELETE FROM ${table}`);
+  }
   const file = path.join(dir, 'data', `${table}.csv.gz`);
   if (!fs.existsSync(file)) { results.push({ table, skipped: 'ملف مش موجود' }); continue; }
   let cols = null;
@@ -85,6 +89,10 @@ for (const table of order2) {
   }
   flush();
   const live = Number(q.get(db, `SELECT COUNT(*) AS c FROM ${table}`).c);
+  if (db.driver === 'pg') {
+    // الأرقام دخلت صريحة، فلازم التسلسل يتظبط عشان الإضافات الجديدة ما تتصادمش
+    try { db.exec(`SELECT setval(pg_get_serial_sequence('${table}','id'), GREATEST((SELECT COALESCE(MAX(id),1) FROM ${table}), 1))`); } catch { /* جدول مش فيه id */ }
+  }
   results.push({ table, restored: inserted, live, ok: inserted === info.rows || live >= info.rows });
 }
 for (const r of results) console.log(JSON.stringify(r));

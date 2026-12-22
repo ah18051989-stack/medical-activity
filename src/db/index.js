@@ -101,7 +101,18 @@ export function migrate(db, schemaPath = path.join(here, 'schema.sql')) {
   const files = [schemaPath, path.join(here, 'schema-agg.sql'), path.join(here, 'schema-extra.sql')].filter((p) => fs.existsSync(p));
   const schema = files.map((p) => fs.readFileSync(p, 'utf8')).join('\n');
   if (db.driver === 'pg') {
-    for (const st of splitStatements(toPgDdl(schema))) db.exec(`${st};`);
+    // بعض الجداول بتشاور على جداول بتتعمل بعدها (مفاتيح أجنبية)، فبننفذ على مراحل:
+    // كل اللي بينجح بيمشي، واللي بيفشل بيتأجل للمرحلة اللي بعدها لحد ما مفيش تقدم
+    let pending = splitStatements(toPgDdl(schema));
+    let lastError = null;
+    for (let pass = 0; pass < 6 && pending.length; pass += 1) {
+      const failed = [];
+      for (const st of pending) {
+        try { db.exec(`${st};`); } catch (e) { lastError = e; failed.push(st); }
+      }
+      if (failed.length === pending.length) throw lastError;
+      pending = failed;
+    }
     for (const [table, column, type] of COLUMN_UPGRADES) {
       db.exec(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${type.replace(/\bREAL\b/g, 'DOUBLE PRECISION').replace(/\bINTEGER\b/g, 'BIGINT')};`);
     }

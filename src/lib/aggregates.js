@@ -223,8 +223,10 @@ export function verifyAggregates(db, q = defaultQ) {
   add('مبلغ جدول الخدمات', svcStored.billed, coreLive.billed);
 
   const orgStored = q.get(db, 'SELECT SUM(lines) AS lines, SUM(billed) AS billed FROM act_agg_org');
-  add('سطور جهات العميل', orgStored.lines, coreLive.lines);
-  add('مبلغ جهات العميل', orgStored.billed, coreLive.billed);
+  // جهة العميل بتجمّع كل الصفوف (بما فيها الموافقات المعلقة) — فالمقارنة لازم تكون على كل الصفوف
+  const allLive = q.get(db, 'SELECT COUNT(*) AS lines, COALESCE(SUM(billed_piasters),0) AS billed FROM act_claims');
+  add('سطور جهات العميل', orgStored.lines, allLive.lines);
+  add('مبلغ جهات العميل', orgStored.billed, allLive.billed);
 
   return { ok: checks.every((c) => c.ok), checks };
 }

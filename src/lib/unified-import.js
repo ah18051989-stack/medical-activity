@@ -367,8 +367,121 @@ function clientOrgId(ctx, name, contractId) {
   return id;
 }
 
+// تحميل مراجع الدفعة مرة واحدة بدل استعلام لكل صف (أهم فرق في سرعة الاستيراد على قاعدة بعيدة)
+function prewarm(ctx, prepared) {
+  const uniq = (arr) => [...new Set(arr.filter((x) => x != null && x !== ''))];
+  const employeeNos = uniq(prepared.map((p) => p.employeeNo));
+  const providers = uniq(prepared.map((p) => p.provider));
+  const services = uniq(prepared.map((p) => p.service));
+  const orgs = uniq(prepared.map((p) => p.contract));
+  const contractId = ctx.fixedContract ? Number(ctx.fixedContract.id) : null;
+  const chunk = (arr, n = 500) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
+
+  if (employeeNos.length) {
+    const missing = [];
+    for (const part of chunk(employeeNos)) {
+      const rows = q.all(ctx.db, `SELECT employee_no, id FROM act_members WHERE contract_id = ? AND employee_no IN (${part.map(() => '?').join(',')})`, contractId, ...part);
+      for (const r of rows) ctx.memberCache.set(`${contractId || 0}:${r.employee_no}`, Number(r.id));
+    }
+    for (const no of employeeNos) if (!ctx.memberCache.has(`${contractId || 0}:${no}`)) missing.push(no);
+    if (missing.length && contractId) {
+      for (const part of chunk(missing)) {
+        const names = new Map(prepared.filter((p) => part.includes(p.employeeNo)).map((p) => [p.employeeNo, p.memberName]));
+        q.run(ctx.db, `INSERT INTO act_members (employee_no, full_name, contract_id) VALUES ${part.map(() => '(?,?,?)').join(',')}`,
+          ...part.flatMap((no) => [no, names.get(no) || no, contractId]));
+        const rows = q.all(ctx.db, `SELECT employee_no, id FROM act_members WHERE contract_id = ? AND employee_no IN (${part.map(() => '?').join(',')})`, contractId, ...part);
+        for (const r of rows) ctx.memberCache.set(`${contractId || 0}:${r.employee_no}`, Number(r.id));
+        ctx.membersCreated = (ctx.membersCreated || 0) + part.length;
+      }
+    }
+  }
+
+  if (providers.length) {
+    const missing = [];
+    for (const part of chunk(providers)) {
+      const rows = q.all(ctx.db, `SELECT id, name FROM act_providers WHERE lower(name) IN (${part.map(() => 'lower(?)').join(',')})`, ...part);
+      for (const r of rows) ctx.providerCache.set(r.name, Number(r.id));
+    }
+    for (const name of providers) {
+      const hit = ctx.providerCache.get(name) || ctx.providerCache.get([...ctx.providerCache.keys()].find((k) => String(k).toLowerCase() === name.toLowerCase()));
+      if (hit) ctx.providerCache.set(name, hit); else missing.push(name);
+    }
+    if (missing.length) {
+      const info = new Map(prepared.map((p) => [p.provider, p]));
+      for (const part of chunk(missing)) {
+        q.run(ctx.db, `INSERT INTO act_providers (name, type, sector, class, settlement_days) VALUES ${part.map(() => '(?,?,?,?,60)').join(',')}`,
+          ...part.flatMap((name) => {
+            const p = info.get(name) || {};
+            const cls = p.providerClass || 'network';
+            return [name, p.providerType || 'hospital', cls === 'medical_sector' || cls === 'factory_clinic' ? 'internal' : 'external', cls];
+          }));
+        const rows = q.all(ctx.db, `SELECT id, name FROM act_providers WHERE lower(name) IN (${part.map(() => 'lower(?)').join(',')})`, ...part);
+        for (const r of rows) ctx.providerCache.set(r.name, Number(r.id));
+        ctx.providersCreated = (ctx.providersCreated || 0) + part.length;
+      }
+    }
+  }
+
+  if (services.length) {
+    const missing = [];
+    for (const part of chunk(services)) {
+      const rows = q.all(ctx.db, `SELECT id, name FROM act_services WHERE name IN (${part.map(() => '?').join(',')})`, ...part);
+      for (const r of rows) ctx.serviceCache.set(r.name, Number(r.id));
+    }
+    for (const name of services) if (!ctx.serviceCache.has(name)) missing.push(name);
+    if (missing.length) {
+      const careOf = new Map(prepared.map((p) => [p.service, p.care]));
+      for (const part of chunk(missing)) {
+        q.run(ctx.db, `INSERT INTO act_services (name, category, care_type) VALUES ${part.map(() => "(?,'other',?)").join(',')}`,
+          ...part.flatMap((name) => [name, careOf.get(name) === 'chronic' ? 'chronic' : 'acute']));
+        const rows = q.all(ctx.db, `SELECT id, name FROM act_services WHERE name IN (${part.map(() => '?').join(',')})`, ...part);
+        for (const r of rows) ctx.serviceCache.set(r.name, Number(r.id));
+      }
+    }
+  }
+
+  if (orgs.length && contractId) {
+    const missing = [];
+    for (const part of chunk(orgs)) {
+      const rows = q.all(ctx.db, `SELECT id, alias FROM act_contract_aliases WHERE source_system = ? AND lower(alias) IN (${part.map(() => 'lower(?)').join(',')})`, ctx.sourceSystem, ...part);
+      for (const r of rows) ctx.orgCache.set(`${contractId}:${r.alias}`, Number(r.id));
+    }
+    for (const name of orgs) {
+      const hit = [...ctx.orgCache.entries()].find(([k, v]) => k.toLowerCase() === `${contractId}:${name}`.toLowerCase());
+      if (hit) ctx.orgCache.set(`${contractId}:${name}`, hit[1]); else missing.push(name);
+    }
+    if (missing.length) {
+      for (const part of chunk(missing)) {
+        q.run(ctx.db, `INSERT INTO act_contract_aliases (source_system, alias, contract_id, note) VALUES ${part.map(() => '(?,?,?,?)').join(',')}`,
+          ...part.flatMap((name) => [ctx.sourceSystem, name, contractId, 'من ملف الشكل الموحّد']));
+        const rows = q.all(ctx.db, `SELECT id, alias FROM act_contract_aliases WHERE source_system = ? AND lower(alias) IN (${part.map(() => 'lower(?)').join(',')})`, ctx.sourceSystem, ...part);
+        for (const r of rows) ctx.orgCache.set(`${contractId}:${r.alias}`, Number(r.id));
+        ctx.orgsCreated = (ctx.orgsCreated || 0) + part.length;
+      }
+    }
+  }
+}
+
 export function insertPrepared(ctx, prepared, keyFn) {
+  prewarm(ctx, prepared);
   let inserted = 0;
+  const COLS = 26;
+  const BATCH = Math.max(20, Math.min(500, Math.floor(30000 / COLS)));
+  let values = [];
+  let params = [];
+  const flush = () => {
+    if (!values.length) return;
+    const res = q.run(ctx.db, `INSERT OR IGNORE INTO act_claims
+      (claim_no, source_system, employee_no, member_id, contract_id, client_org_id, provider_id, service_id, service_date,
+       period_year, period_month, billed_piasters, approved_piasters, due_piasters, claimed_piasters,
+       ins_amount_piasters, status, sector, bucket, care_type, service_group, approval_no,
+       pending_approval, preexisting, entered_at, settled_at)
+      VALUES ${values.join(',')}`, ...params);
+    inserted += Number(res.changes || 0);
+    if (Number(res.changes || 0) < values.length) ctx.duplicates = (ctx.duplicates || 0) + (values.length - Number(res.changes || 0));
+    values = [];
+    params = [];
+  };
   for (const p of prepared) {
     const contractId = ctx.fixedContract ? Number(ctx.fixedContract.id) : contractIdFor(ctx, p.contract);
     if (!contractId && !ctx.allowUnmapped) {
@@ -382,22 +495,16 @@ export function insertPrepared(ctx, prepared, keyFn) {
     // شاشات الوفورات بتقرا عيادة المصنع من billed، والتأمين الصحي من ins_amount
     const billed = isFactory ? (p.savings != null ? p.savings : p.value) : consumption;
     const [y, mo] = p.date.split('-').map(Number);
-    const res = q.run(ctx.db, `INSERT OR IGNORE INTO act_claims
-      (claim_no, source_system, employee_no, member_id, contract_id, client_org_id, provider_id, service_id, service_date,
-       period_year, period_month, billed_piasters, approved_piasters, due_piasters, claimed_piasters,
-       ins_amount_piasters, status, sector, bucket, care_type, service_group, approval_no,
-       pending_approval, preexisting, entered_at, settled_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      keyFn(p.rawKey), ctx.sourceSystem, p.employeeNo || '', memberId(ctx, p.employeeNo, p.memberName, contractId),
+    params.push(keyFn(p.rawKey), ctx.sourceSystem, p.employeeNo || '', memberId(ctx, p.employeeNo, p.memberName, contractId),
       contractId, clientOrgId(ctx, p.contract, contractId), providerId(ctx, p.provider, p.providerClass, p.providerType),
       serviceId(ctx, p.service, p.care), p.date, y, mo,
-      billed, consumption, p.due != null ? p.due : consumption, p.value,
-      savingsAmount,
+      billed, consumption, p.due != null ? p.due : consumption, p.value, savingsAmount,
       p.status === 'rejected' ? 'rejected' : 'paid',
       p.providerClass === 'medical_sector' || p.providerClass === 'factory_clinic' ? 'internal' : 'external',
       p.bucket, p.care, p.service, p.approval || null, 0, 0, p.date, p.date);
-    if (Number(res.changes) > 0) inserted += 1;
-    else ctx.duplicates = (ctx.duplicates || 0) + 1;
+    values.push(`(${Array.from({ length: COLS }, () => '?').join(',')})`);
+    if (values.length >= BATCH) flush();
   }
+  flush();
   return inserted;
 }

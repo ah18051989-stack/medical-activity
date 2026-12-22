@@ -32,9 +32,10 @@ const run = (script, extra = []) => {
 //     بس الأول محتاجين نتأكد إن القاعدة فاضية تمامًا
 console.log('القاعدة:', sqlite || url.replace(/:[^:@]+@/, ':***@'));
 if (seedFrom) {
+  // act_provider_map مش بيتنقل: بيربط أرقام مقدمين من الداتا القديمة، وملهاش معنى في قاعدة جديدة
   const seeds = ['act_contracts', 'act_budget_months', 'act_budget_split', 'act_contract_aliases',
-    'act_users', 'act_provider_map', 'act_meta', 'act_plans', 'act_lookups', 'act_staff'];
-  run('scripts/restore-backup.mjs', [seedFrom, ...(sqlite ? ['--sqlite', sqlite] : ['--database-url', url]), '--only', seeds.join(',')]);
+    'act_users', 'act_meta', 'act_plans', 'act_lookups', 'act_staff'];
+  run('scripts/restore-backup.mjs', [seedFrom, ...(sqlite ? ['--sqlite', sqlite] : ['--database-url', url]), '--only', seeds.join(','), '--truncate']);
 }
 
 if (file) {
