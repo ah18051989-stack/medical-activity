@@ -2,6 +2,7 @@
 // الشكل اللي كل دالة بترجّعه هو نفسه اللي في analytics.js بالظبط، فالقوالب ما اتغيرتش.
 
 import { serviceGroupAr } from './service-names.js';
+import { approvalClockLabel } from './pending-expiry.js';
 
 export const MONTHS_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
@@ -165,6 +166,8 @@ export function overview(db, q, f) {
       factorySavingsClaims: n(factoryRow.claims),
       pendingApprovals: n(pending.c),
       pendingAmount: n(pending.amt),
+      // التاريخ اللي مدة الصرف بتتحسب عليه فعلًا (تاريخ الموافقة، وإلا أول تاريخ متاح)
+      pendingClock: approvalClockLabel(db, q),
       budget: budgetForPeriod,
       utilization: budgetForPeriod ? n(totals.billed) / budgetForPeriod : 0,
       costPerMember: n(membersTotal.c) ? n(totals.billed) / n(membersTotal.c) : 0,

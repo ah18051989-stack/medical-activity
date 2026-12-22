@@ -91,6 +91,33 @@ export const UNIFIED_FIELDS = {
   claim_type: { ar: 'نوع المطالبة', required: false, aliases: ['claim type', 'claim_type', 'نوع المطالبة', 'نوع المستند'] },
   status: { ar: 'الحالة', required: false, aliases: ['status', 'الحالة', 'حالة الخدمة'] },
   plan: { ar: 'الخطة', required: false, aliases: ['plan', 'plan name', 'benefit', 'الخطة', 'الخطة العلاجية', 'الفئة'] },
+  // ===== تواريخ العملية (كلها اختيارية — الاستيراد مايفشلش لو ناقصة) =====
+  approval_date: {
+    ar: 'تاريخ الموافقة', required: false,
+    aliases: ['approval date', 'approval_date', 'approval date time', 'تاريخ الموافقة', 'تاريخ الموافقه'],
+  },
+  approval_received_at: {
+    ar: 'تاريخ استلام الموافقة من مقدم الخدمة', required: false,
+    aliases: ['approval received date', 'approval_received_at', 'approval received', 'تاريخ استلام الموافقة',
+      'تاريخ استلام الموافقه', 'تاريخ استلام الموافقة من مقدم الخدمة'],
+  },
+  member_confirmed_at: {
+    ar: 'تاريخ تأكيد المشترك', required: false,
+    aliases: ['member confirmation date', 'member_confirmed_at', 'member confirm date', 'تاريخ تاكيد المشترك', 'تاريخ تأكيد المشترك'],
+  },
+  service_completed_at: {
+    ar: 'تاريخ الانتهاء من الخدمة', required: false,
+    aliases: ['service completion date', 'service_completed_at', 'service end date', 'تاريخ الانتهاء من الخدمة',
+      'تاريخ انتهاء الخدمة', 'تاريخ الانتهاء'],
+  },
+  claim_received_at: {
+    ar: 'تاريخ استلام المطالبة', required: false,
+    aliases: ['claim received date', 'claim_received_at', 'claim received', 'تاريخ استلام المطالبة', 'تاريخ استلام المطالبه'],
+  },
+  settled_date: {
+    ar: 'تاريخ السداد', required: false,
+    aliases: ['settlement date', 'settled date', 'settled_date', 'payment date', 'تاريخ السداد', 'تاريخ الصرف'],
+  },
 };
 
 const FIELD_BY_ALIAS = new Map();
@@ -164,6 +191,7 @@ export function prepRow(row, map) {
   const value = money(get('value'));
   // خلية فاضية = مفيش قيمة (null) مش صفر
   const numOrNull = (f) => (map[f] == null || clean(get(f)) === '' ? null : money(get(f)));
+  const dateOrNull = (f) => (map[f] == null || clean(get(f)) === '' ? null : parseDate(get(f)));
   const due = numOrNull('due');
   const savingsCol = numOrNull('savings');
 
@@ -183,6 +211,13 @@ export function prepRow(row, map) {
     ok: !reason,
     reason,
     service,
+    // تواريخ العملية: أي واحدة ناقصة تفضل null ومابتوقفش الصف
+    approvalDate: dateOrNull('approval_date'),
+    approvalReceivedAt: dateOrNull('approval_received_at'),
+    memberConfirmedAt: dateOrNull('member_confirmed_at'),
+    serviceCompletedAt: dateOrNull('service_completed_at'),
+    claimReceivedAt: dateOrNull('claim_received_at'),
+    settledDate: dateOrNull('settled_date'),
     provider,
     providerType,
     providerClass: cls,
@@ -465,7 +500,7 @@ function prewarm(ctx, prepared) {
 export function insertPrepared(ctx, prepared, keyFn) {
   prewarm(ctx, prepared);
   let inserted = 0;
-  const COLS = 26;
+  const COLS = 32;
   const BATCH = Math.max(20, Math.min(500, Math.floor(30000 / COLS)));
   let values = [];
   let params = [];
@@ -475,6 +510,7 @@ export function insertPrepared(ctx, prepared, keyFn) {
       (claim_no, source_system, employee_no, member_id, contract_id, client_org_id, provider_id, service_id, service_date,
        period_year, period_month, billed_piasters, approved_piasters, due_piasters, claimed_piasters,
        ins_amount_piasters, status, sector, bucket, care_type, service_group, approval_no,
+       approval_date, approval_received_at, member_confirmed_at, service_completed_at, claim_received_at, settled_date,
        pending_approval, preexisting, entered_at, settled_at)
       VALUES ${values.join(',')}`, ...params);
     inserted += Number(res.changes || 0);
@@ -501,7 +537,9 @@ export function insertPrepared(ctx, prepared, keyFn) {
       billed, consumption, p.due != null ? p.due : consumption, p.value, savingsAmount,
       p.status === 'rejected' ? 'rejected' : 'paid',
       p.providerClass === 'medical_sector' || p.providerClass === 'factory_clinic' ? 'internal' : 'external',
-      p.bucket, p.care, p.service, p.approval || null, 0, 0, p.date, p.date);
+      p.bucket, p.care, p.service, p.approval || null,
+      p.approvalDate, p.approvalReceivedAt, p.memberConfirmedAt, p.serviceCompletedAt, p.claimReceivedAt, p.settledDate,
+      0, 0, p.date, p.date);
     values.push(`(${Array.from({ length: COLS }, () => '?').join(',')})`);
     if (values.length >= BATCH) flush();
   }

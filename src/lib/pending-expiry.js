@@ -22,9 +22,25 @@ export function pendingExpiryDays(db, q) {
   return Number.isFinite(n) && n > 0 ? Math.floor(n) : null;
 }
 
-// ساعة المدة: تاريخ الموافقة. الداتا مابتحفظش تاريخ موافقة مستقل،
-// فبنستخدم أقرب تاريخ متسجل: تاريخ المراجعة المالية، وبعده تاريخ الإدخال، وبعده تاريخ الخدمة.
-export const APPROVAL_CLOCK_SQL = 'COALESCE(financial_reviewed_at, entered_at, service_date)';
+// ساعة المدة: تاريخ الموافقة. لحد ما الحقول الحقيقية توصل، بنستخدم أول تاريخ متاح بالترتيب ده.
+export const APPROVAL_CLOCK_SQL = 'COALESCE(approval_date, financial_reviewed_at, entered_at, service_date)';
+export const APPROVAL_CLOCK_FIELDS = [
+  { col: 'approval_date', label: 'تاريخ الموافقة' },
+  { col: 'financial_reviewed_at', label: 'تاريخ المراجعة المالية' },
+  { col: 'entered_at', label: 'تاريخ الإدخال' },
+  { col: 'service_date', label: 'تاريخ الخدمة (تقريبي)' },
+];
+
+// أنهي تاريخ فعليًا بيتحسب عليه في الداتا الحالية (عشان الواجهة تقول الحقيقة)
+export function approvalClockLabel(db, q) {
+  try {
+    for (const f of APPROVAL_CLOCK_FIELDS) {
+      const r = q.get(db, `SELECT COUNT(*) AS n FROM act_claims WHERE ${f.col} IS NOT NULL`);
+      if (Number(r.n) > 0) return f.label;
+    }
+  } catch { /* الجداول لسه مش جاهزة */ }
+  return APPROVAL_CLOCK_FIELDS[APPROVAL_CLOCK_FIELDS.length - 1].label;
+}
 
 // الشرط الموحّد: معلقة + لسه ما اتقفلتش + تاريخ الموافقة أقدم من حد المدة
 const condSql = `COALESCE(pending_approval, 0) = 1 AND status <> 'rejected' AND ${APPROVAL_CLOCK_SQL} IS NOT NULL AND ${APPROVAL_CLOCK_SQL} < ?`;

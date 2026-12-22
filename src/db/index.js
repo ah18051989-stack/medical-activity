@@ -94,6 +94,13 @@ const COLUMN_UPGRADES = [
   ['act_claims', 'program_id', 'INTEGER'],
   ['act_claims', 'approval_type_id', 'INTEGER'],
   ['act_claims', 'recovery_id', 'INTEGER'],
+  // تواريخ العملية السبعة (قرار أحمد 22/12): كلها اختيارية وممكن تكون فاضية
+  ['act_claims', 'approval_date', 'TEXT'],
+  ['act_claims', 'approval_received_at', 'TEXT'],
+  ['act_claims', 'member_confirmed_at', 'TEXT'],
+  ['act_claims', 'service_completed_at', 'TEXT'],
+  ['act_claims', 'claim_received_at', 'TEXT'],
+  ['act_claims', 'settled_date', 'TEXT'],
 ];
 
 export function migrate(db, schemaPath = path.join(here, 'schema.sql')) {

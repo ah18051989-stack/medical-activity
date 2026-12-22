@@ -8,6 +8,7 @@ import { q, tx } from './db/index.js';
 import { config } from './config.js';
 import * as A from './lib/analytics-agg.js';
 import * as fmt from './lib/fmt.js';
+import { logAction, logUpdate } from './lib/audit.js';
 import * as charts from './lib/charts.js';
 import {
   userFromRequest, createSession, sessionCookie, clearCookie, destroySession,
@@ -152,8 +153,10 @@ export function createApp(db) {
     if (!['medical_sector', 'factory_clinic', 'network', 'gov_insurance'].includes(cls)) return res.redirect('/providers');
     const bucket = bucketForClass(cls);
     const sector = ['medical_sector', 'factory_clinic'].includes(cls) ? 'internal' : 'external';
+    const before = logUpdate(db, q, { actor: res.locals.user.email, action: 'provider_class', table: 'act_providers', column: 'class', id, next: cls });
     q.run(db, 'UPDATE act_providers SET class = ?, sector = ? WHERE id = ?', cls, sector, id);
     q.run(db, 'UPDATE act_claims SET bucket = ?, sector = ? WHERE provider_id = ?', bucket, sector, id);
+    logAction(db, q, { actor: res.locals.user.email, action: 'provider_class_claims', entity: 'act_claims', entityId: id, before: null, after: { bucket, sector }, reason: `تصنيف المقدم من ${before || '-'} لـ ${cls}` });
     res.redirect('/providers?ok=1');
   });
   // رفع شيت تصنيف المقدمين: الشيت هو المصدر، مفيش أسماء ولا تصنيفات ثابتة في الكود
@@ -201,6 +204,7 @@ export function createApp(db) {
     const label = String(req.body.row_label || '').trim();
     const contractId = Number(req.body.contract_id) || null;
     if (!label) return res.redirect('/budget');
+    logUpdate(db, q, { actor: res.locals.user.email, action: 'budget_row_bind', table: 'act_budget_months', column: 'contract_id', id: label, next: contractId, entityId: `label:${label}` });
     q.run(db, 'UPDATE act_budget_months SET contract_id = ? WHERE row_label = ?', contractId, label);
     res.redirect('/budget?ok=' + encodeURIComponent('اتربط البند'));
   });
@@ -211,6 +215,7 @@ export function createApp(db) {
     const id = Number(req.body.contract_id);
     const amount = Math.round(Number(req.body.budget || 0) * 100);
     if (!id || !Number.isFinite(amount) || amount < 0) return res.redirect('/budget');
+    logUpdate(db, q, { actor: res.locals.user.email, action: 'contract_budget', table: 'act_contracts', column: 'budget_piasters', id, next: amount });
     q.run(db, 'UPDATE act_contracts SET budget_piasters = ? WHERE id = ?', amount, id);
     res.redirect('/budget?ok=' + encodeURIComponent('اتحدثت ميزانية العقد'));
   });
@@ -250,6 +255,7 @@ export function createApp(db) {
     const id = Number(req.body.id);
     const max = Math.round(Number(req.body.max_limit || 0) * 100);
     if (!id || !Number.isFinite(max) || max < 0) return res.redirect('/limits');
+    logUpdate(db, q, { actor: res.locals.user.email, action: 'program_limit', table: 'act_program_limits', column: 'max_limit_piasters', id, next: max });
     q.run(db, 'UPDATE act_program_limits SET max_limit_piasters = ? WHERE id = ?', max, id);
     res.redirect('/limits?ok=1');
   });
@@ -266,6 +272,7 @@ export function createApp(db) {
     const id = Number(req.body.id);
     const contractId = Number(req.body.contract_id) || null;
     if (!id) return res.redirect('/contracts');
+    logUpdate(db, q, { actor: res.locals.user.email, action: 'alias_contract', table: 'act_contract_aliases', column: 'contract_id', id, next: contractId });
     q.run(db, 'UPDATE act_contract_aliases SET contract_id = ? WHERE id = ?', contractId, id);
     // الصفوف اللي دخلت بالاسم ده بتروح للعقد الجديد فورًا (مصدر واحد للحقيقة)
     const alias = q.get(db, 'SELECT alias FROM act_contract_aliases WHERE id = ?', id);
@@ -302,6 +309,7 @@ export function createApp(db) {
       return res.redirect('/users?error=' + encodeURIComponent('الإيميل ده مستخدم بالفعل'));
     }
     q.run(db, 'INSERT INTO act_users (email, password_hash, full_name, role) VALUES (?,?,?,?)', email, hashPassword(password), name, role);
+    logAction(db, q, { actor: res.locals.user.email, action: 'user_create', entity: 'act_users', entityId: email, after: { email, role, name } });
     res.redirect('/users?ok=1');
   });
 
@@ -315,6 +323,7 @@ export function createApp(db) {
     if (generate) password = crypto.randomBytes(9).toString('base64url') + 'aB9!';
     if (password.length < 8) return res.redirect('/users?error=' + encodeURIComponent('كلمة المرور لازم 8 حروف على الأقل'));
     q.run(db, 'UPDATE act_users SET password_hash = ? WHERE id = ?', hashPassword(password), id);
+    logAction(db, q, { actor: res.locals.user.email, action: 'user_password_change', entity: 'act_users', entityId: id, reason: generate ? 'كلمة مرور مولّدة' : 'كلمة مرور يدوية' });
     q.run(db, 'DELETE FROM act_sessions WHERE user_id = ? AND user_id <> ?', id, Number(res.locals.user.id));
     const users = q.all(db, 'SELECT id, email, full_name, role, active, last_login_at, created_at FROM act_users ORDER BY id');
     res.render('users', {
@@ -336,6 +345,7 @@ export function createApp(db) {
       return res.redirect('/users?error=' + encodeURIComponent('مش ممكن تنزل دورك انت'));
     }
     q.run(db, 'UPDATE act_users SET role = ? WHERE id = ?', role, id);
+    logUpdate(db, q, { actor: res.locals.user.email, action: 'user_role', table: 'act_users', column: 'role', id, next: role });
     res.redirect('/users?ok=1');
   });
 
@@ -344,6 +354,7 @@ export function createApp(db) {
     const id = Number(req.params.id);
     if (id === Number(res.locals.user.id)) return res.redirect('/users?error=' + encodeURIComponent('مش ممكن تقفل حسابك انت'));
     q.run(db, 'UPDATE act_users SET active = CASE WHEN active = 1 THEN 0 ELSE 1 END WHERE id = ?', id);
+    logAction(db, q, { actor: res.locals.user.email, action: 'user_active_toggle', entity: 'act_users', entityId: id });
     res.redirect('/users');
   });
 

@@ -62,3 +62,18 @@ CREATE TABLE IF NOT EXISTS act_claim_log (
   details  TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_claim_log_claim ON act_claim_log (claim_id);
+
+-- ===== سجل الأكشنز: أي تعديل على البيانات (مين، إمتى، إيه، قبل/بعد) =====
+CREATE TABLE IF NOT EXISTS act_action_log (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  at           TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  actor        TEXT,
+  action       TEXT NOT NULL,
+  entity       TEXT NOT NULL,
+  entity_id    TEXT,
+  before_value TEXT,
+  after_value  TEXT,
+  reason       TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_action_log_entity ON act_action_log (entity, entity_id);
+CREATE INDEX IF NOT EXISTS ix_action_log_at ON act_action_log (at);

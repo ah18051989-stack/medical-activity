@@ -50,7 +50,7 @@
   <div class="kpi warn">
     <span class="kpi-label">موافقات لسه ما اتصرفتش</span>
     <b class="kpi-value"><%= fmt.num(t.pendingApprovals) %> <small>حالة</small></b>
-    <span class="kpi-src"><%= fmt.egpShort(t.pendingAmount) %> ج.م · محفوظة ومش في الاستهلاك</span>
+    <span class="kpi-src"><%= fmt.egpShort(t.pendingAmount) %> ج.م · محفوظة ومش في الاستهلاك · المدة محسوبة على <%= t.pendingClock %></span>
   </div>
 </section>
 
