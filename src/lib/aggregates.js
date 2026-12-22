@@ -124,16 +124,15 @@ export function rebuildAggregates(db, { contractId = null, providerId = null, q 
     FROM act_claims c ${sw.sql}
     GROUP BY c.service_id, c.contract_id, c.period_year, c.period_month, c.care_type, c.bucket`, ...sw.params);
 
-  // ٤) جهة العميل (كل الصفوف، لأن الشاشة بتعدّ كل مطالبة)
-  const allRows = scopeWhere(scope).sql.replace('COALESCE(c.pending_approval, 0) = 0', '1 = 1');
+  // ٤) جهة العميل (المطالبات المصروفة بس — الموافقة اللي ما اتصرفتش مش مطالبة، زي باقي الشاشات)
   q.run(db, `INSERT INTO act_agg_org (client_org_id, contract_id, lines, billed)
     SELECT c.client_org_id, c.contract_id, COUNT(*), COALESCE(SUM(c.billed_piasters),0)
-    FROM act_claims c ${allRows}
-    GROUP BY c.client_org_id, c.contract_id`, ...scopeWhere(scope).params);
+    FROM act_claims c ${sw.sql}
+    GROUP BY c.client_org_id, c.contract_id`, ...sw.params);
 
   // ٥) الموافقات اللي لسه ما اتصرفتش (مستقلة عن كل الشاشات التانية)
   const pendingScope = { ...scope };
-  const pw = scopeWhere(pendingScope).sql.replace('COALESCE(c.pending_approval, 0) = 0', 'c.pending_approval = 1');
+  const pw = scopeWhere(pendingScope).sql.replace('COALESCE(c.pending_approval, 0) = 0', "COALESCE(c.pending_approval, 0) = 1 AND c.status <> 'rejected'");
   q.run(db, `INSERT INTO act_agg_pending (contract_id, period_year, period_month, lines, claimed)
     SELECT c.contract_id, c.period_year, c.period_month, COUNT(*), COALESCE(SUM(c.claimed_piasters),0)
     FROM act_claims c ${pw}
@@ -199,7 +198,8 @@ export function verifyAggregates(db, q = defaultQ) {
   }
 
   const pendStored = q.get(db, 'SELECT SUM(lines) AS lines, SUM(claimed) AS claimed FROM act_agg_pending');
-  const pendLive = q.get(db, `SELECT COUNT(*) AS lines, SUM(COALESCE(claimed_piasters,0)) AS claimed FROM act_claims WHERE pending_approval = 1`);
+  const pendLive = q.get(db, `SELECT COUNT(*) AS lines, SUM(COALESCE(claimed_piasters,0)) AS claimed FROM act_claims
+    WHERE COALESCE(pending_approval,0) = 1 AND status <> 'rejected'`);
   add('المعلقة (سطور)', pendStored.lines, pendLive.lines);
   add('المعلقة (مبلغ)', pendStored.claimed, pendLive.claimed);
 
@@ -223,10 +223,8 @@ export function verifyAggregates(db, q = defaultQ) {
   add('مبلغ جدول الخدمات', svcStored.billed, coreLive.billed);
 
   const orgStored = q.get(db, 'SELECT SUM(lines) AS lines, SUM(billed) AS billed FROM act_agg_org');
-  // جهة العميل بتجمّع كل الصفوف (بما فيها الموافقات المعلقة) — فالمقارنة لازم تكون على كل الصفوف
-  const allLive = q.get(db, 'SELECT COUNT(*) AS lines, COALESCE(SUM(billed_piasters),0) AS billed FROM act_claims');
-  add('سطور جهات العميل', orgStored.lines, allLive.lines);
-  add('مبلغ جهات العميل', orgStored.billed, allLive.billed);
+  add('سطور جهات العميل', orgStored.lines, coreLive.lines);
+  add('مبلغ جهات العميل', orgStored.billed, coreLive.billed);
 
   return { ok: checks.every((c) => c.ok), checks };
 }

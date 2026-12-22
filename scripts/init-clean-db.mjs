@@ -48,6 +48,10 @@ if (file) {
   run('scripts/import-unified.mjs', importArgs);
 }
 
+// (٤) الموافقات المعلقة اللي عدّت مدة الصرف تتقفل مرفوضة قبل بناء التجميعات
+//     (المدة إعداد: PENDING_EXPIRY_DAYS أو act_meta.pending_expiry_days — لو مش مضبوطة مفيش حاجة بتحصل)
+run('scripts/close-expired-pending.mjs', sqlite ? ['--sqlite', sqlite] : ['--database-url', url]);
+
 run('scripts/rebuild-aggregates.mjs', ['--verify', '--json']);
 const report = JSON.parse(fs.readFileSync('/tmp/import-report.json', 'utf8'));
 console.log('\nملخص الاستيراد:', JSON.stringify({ rows: report.rows, imported: report.imported, skipped: report.skipped, value: report.value, care: report.care }, null, 1));

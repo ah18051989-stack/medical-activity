@@ -3,6 +3,7 @@ import { openDb, migrate, q, tx } from './db/index.js';
 import { seedDemo } from './db/seed.js';
 import { createApp } from './app.js';
 import { ensureAdmin } from './lib/auth.js';
+import { closeExpiredPending } from './lib/pending-expiry.js';
 
 const db = openDb(config.dbPath);
 migrate(db);
@@ -20,6 +21,14 @@ if (empty && process.env.AUTO_SEED !== '0') {
 const created = ensureAdmin(db);
 if (created) {
   console.log(`حساب المسؤول: ${created.email}${created.password ? ' — كلمة المرور: ' + created.password : ' (كلمة المرور من ADMIN_PASSWORD)'}`);
+}
+
+// الموافقات المعلقة اللي عدّت مدة الصرف تتقفل مرفوضة (المدة من الإعدادات — لو مش مضبوطة مفيش حاجة بتحصل)
+try {
+  const exp = closeExpiredPending(db, { q });
+  if (!exp.skipped && exp.closed) console.log(`اتقفل ${exp.closed} موافقة معلقة (${exp.reason || 'انتهت مدة الصرف'}) بقيمة ${exp.amount} قرش`);
+} catch (e) {
+  console.error('إغلاق الموافقات المعلقة فشل:', e.message);
 }
 
 const app = createApp(db);

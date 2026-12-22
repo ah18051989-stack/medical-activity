@@ -567,8 +567,7 @@ export function sources(db, q) {
 export function contractsMapping(db, q) {
   const contracts = q.all(db, `SELECT ct.id, ct.code, ct.name, ct.region, ct.administrator, ct.period_start, ct.period_end,
       ct.budget_piasters, ct.max_limit_piasters,
-      COALESCE((SELECT SUM(a.lines) FROM act_agg_core a WHERE a.contract_id = ct.id), 0)
-        + COALESCE((SELECT SUM(p.lines) FROM act_agg_pending p WHERE p.contract_id = ct.id), 0) AS claims,
+      COALESCE((SELECT SUM(a.lines) FROM act_agg_core a WHERE a.contract_id = ct.id), 0) AS claims,
       COALESCE((SELECT SUM(a.billed) FROM act_agg_core a WHERE a.contract_id = ct.id
         AND a.bucket NOT IN ('gov_savings','factory_savings')), 0) AS consumption
     FROM act_contracts ct ORDER BY ct.id`);

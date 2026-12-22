@@ -50,3 +50,15 @@ CREATE TABLE IF NOT EXISTS act_companies (
   settlement_note TEXT,
   active          INTEGER NOT NULL DEFAULT 1
 );
+
+-- ===== سجل الموافقة: كل تغيير على مطالبة بيتسجل هنا (مين عمل إيه وامتى وليه) =====
+CREATE TABLE IF NOT EXISTS act_claim_log (
+  id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  claim_id INTEGER NOT NULL,
+  at       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  action   TEXT NOT NULL,
+  reason   TEXT,
+  actor    TEXT,
+  details  TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_claim_log_claim ON act_claim_log (claim_id);
