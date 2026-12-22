@@ -48,6 +48,13 @@ if (file) {
   run('scripts/import-unified.mjs', importArgs);
 }
 
+// مدة الصرف تتكتب في إعدادات القاعدة من البيئة قبل الإغلاق التلقائي (عشان القاعدة الجديدة تاخد نفس الإعداد)
+if (process.env.PENDING_EXPIRY_DAYS) {
+  const { openDb, q } = await import('../src/db/index.js');
+  const db = sqlite ? openDb(sqlite, { driver: 'sqlite' }) : openDb('live', { databaseUrl: url, driver: 'pg' });
+  q.run(db, "INSERT INTO act_meta (key, value) VALUES ('pending_expiry_days', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", String(process.env.PENDING_EXPIRY_DAYS));
+}
+
 // (٤) الموافقات المعلقة اللي عدّت مدة الصرف تتقفل مرفوضة قبل بناء التجميعات
 //     (المدة إعداد: PENDING_EXPIRY_DAYS أو act_meta.pending_expiry_days — لو مش مضبوطة مفيش حاجة بتحصل)
 run('scripts/close-expired-pending.mjs', sqlite ? ['--sqlite', sqlite] : ['--database-url', url]);
