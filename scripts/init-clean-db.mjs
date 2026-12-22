@@ -22,9 +22,12 @@ if (!url && !sqlite) { console.error('لازم --database-url أو --sqlite'); p
 const env = { ...process.env, ...(sqlite ? { DB_PATH: sqlite, DATABASE_URL: '' } : { DATABASE_URL: url }) };
 const run = (script, extra = []) => {
   console.log(`\n▶ ${script} ${extra.join(' ')}`);
+  const t0 = Date.now();
   const out = execFileSync('node', [script, ...extra], { env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  const secs = ((Date.now() - t0) / 1000).toFixed(1);
   const tail = out.trim().split('\n').slice(-6).join('\n');
   if (tail) console.log(tail);
+  console.log(`⏱ ${script}: ${secs}s`);
   return out;
 };
 
