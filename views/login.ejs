@@ -13,21 +13,25 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="النشاط الطبي">
   <style>
-    /* ستايل زرار صحّي السيرفر جوه الصفحة نفسها، عشان يفضل مظبوط وهي بتفتح من كاش الـservice worker */
-    .wake-box { margin-top: 14px; }
-    .wake-box[hidden] { display: none; }
-    .wake-bar { height: 8px; border-radius: 999px; background: #e6eef4; overflow: hidden; }
-    .wake-bar span { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #0e7490, #22d3ee); transition: width .4s ease; }
-    .wake-meta { display: flex; justify-content: space-between; gap: 8px; color: #64748b; font-size: 11.5px; margin-top: 5px; }
-    .wake-status { margin: 10px 0 0; font-size: 12.5px; color: #64748b; min-height: 20px; }
-    .wake-status.ok { color: #047857; font-weight: 700; }
-    .wake-status.bad { color: #b91c1c; font-weight: 700; }
-    .wake-btn { display: block; width: 100%; margin-top: 10px; font-family: inherit; font-size: 13.5px; font-weight: 700;
-      background: #eef2f6; color: #334155; border: 1px solid #e3eaef; padding: 10px; border-radius: 10px; cursor: pointer; }
-    .wake-btn[hidden] { display: none; }
-    .wake-link { display: block; width: 100%; margin-top: 14px; font-family: inherit; font-size: 12.5px; background: none;
-      border: 0; color: #0e7490; cursor: pointer; text-decoration: underline; padding: 4px; }
-    .wake-foot { margin-top: 6px; }
+    /* ستايل زرار صحّي السيرفر جوه الصفحة نفسها، عشان يفضل مظبوط وهي بتفتح من كاش الـservice worker.
+       المحدّدات مكتوبة بـ.auth-card قبلها عشان تغلب ستايل الأزرار العام في style.css */
+    .auth-card .wake-box { margin-top: 14px; }
+    .auth-card .wake-box[hidden] { display: none; }
+    .auth-card .wake-bar { height: 8px; border-radius: 999px; background: #e6eef4; overflow: hidden; }
+    .auth-card .wake-bar span { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #0e7490, #22d3ee); transition: width .4s ease; }
+    .auth-card .wake-meta { display: flex; justify-content: space-between; gap: 8px; color: #64748b; font-size: 11.5px; margin-top: 5px; }
+    .auth-card .wake-status { margin: 10px 0 0; font-size: 12.5px; color: #64748b; min-height: 20px; }
+    .auth-card .wake-status.ok { color: #047857; font-weight: 700; }
+    .auth-card .wake-status.bad { color: #b91c1c; font-weight: 700; }
+    .auth-card button.wake-btn { display: block; width: 100%; margin-top: 10px; font-family: inherit; font-size: 13.5px;
+      font-weight: 700; background: #eef2f6; color: #334155; border: 1px solid #e3eaef; padding: 10px; border-radius: 10px; cursor: pointer; }
+    .auth-card button.wake-btn[hidden] { display: none; }
+    .auth-card button.wake-link { display: block; width: 100%; margin-top: 8px; font-family: inherit; font-size: 14px;
+      font-weight: 700; background: #fff; color: #0e7490; border: 1.5px solid #0e7490; padding: 11px; border-radius: 10px; cursor: pointer; }
+    .auth-card button.wake-link:hover { background: #f0f9ff; }
+    .auth-card .wake-sep { border: 0; border-top: 1px solid #e3eaef; margin: 16px 0 10px; }
+    .auth-card .wake-hint { margin: 0; color: #64748b; font-size: 12px; }
+    .auth-card .wake-foot { margin-top: 8px; }
   </style>
 </head>
 <body class="auth-body">
@@ -60,7 +64,9 @@
       <p class="wake-status" id="wakeStatus" role="status" aria-live="polite"></p>
       <button class="wake-btn" id="wakeRetry" type="button" hidden>جرّب تاني</button>
     </div>
-    <button class="wake-link" id="wakeStart" type="button">السيرفر نايم؟ صحّيه من هنا</button>
+    <hr class="wake-sep">
+    <p class="wake-hint">لو ظهرت لك رسالة إن الموقع مش متاح، اضغط الزرار ده:</p>
+    <button class="wake-link" id="wakeStart" type="button">صحّي السيرفر</button>
     <p class="caption wake-foot">
       السيرفر المجاني بينام بعد ١٥ دقيقة من غير استخدام، وأول طلب بياخد شوية ثواني عشان يقوم — عشان كده
       الزرار ده موجود، ومش مشكلة في المنصة.
