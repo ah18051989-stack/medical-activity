@@ -3,7 +3,7 @@
 // رقم قديم في داشبورد مطالبات أخطر من مفيش رقم.
 //
 // شاشة الدخول بتتخزن عن قصد: السيرفر المجاني بينام بعد ١٥ دقيقة، ولما ينام لازم تقدر
-// تفتح شاشة الدخول من الكاش وتلاقي فيها زرار «صحّي السيرفر» اللي بيصحّيه.
+// تفتح شاشة الدخول من الكاش بسرعة وتلاقي فيها زرار «صحّي السيرفر» اللي بيصحّيه.
 const SHELL_CACHE = 'mat-shell-v5';
 const LOGIN_PAGE = '/login';
 const SHELL = [
@@ -31,6 +31,43 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+function withTimeout(promise, ms, fallback) {
+  return Promise.race([
+    promise,
+    new Promise((resolve) => setTimeout(() => resolve(fallback), ms)),
+  ]);
+}
+
+// صفحات: من الشبكة زي ما هي. الاستثناء الوحيد إن السيرفر نايم أو بطيء جدًا:
+// بنعرض شاشة الدخول من الكاش (اللي فيها زرار صحّي السيرفر) بدل ما المتصفح يقف على الفاضي.
+async function handleNavigate(request, url) {
+  const network = fetch(request)
+    .then((res) => {
+      if (res && res.ok && url.pathname === LOGIN_PAGE) {
+        const copy = res.clone();
+        caches.open(SHELL_CACHE).then((cache) => cache.put(LOGIN_PAGE, copy)).catch(() => {});
+      }
+      return res;
+    })
+    .catch(() => null);
+
+  const cachedLogin = await caches.match(LOGIN_PAGE);
+
+  // شاشة الدخول نفسها: استنى الشبكة ثانيتين ونص، وبعدها اعرض نسخة الكاش فورًا
+  if (url.pathname === LOGIN_PAGE && cachedLogin) {
+    const raced = await withTimeout(network, 2500, null);
+    return raced || cachedLogin;
+  }
+
+  // أي شاشة تانية: الشبكة الأول (الأرقام من غير كاش)، بس لو عدّت ١٠ ثواني من غير رد
+  // (السيرفر نايم) بنعرض شاشة الدخول من الكاش بدل شاشة بيضاء، ولو فشلت خالص كمان.
+  if (cachedLogin) {
+    const raced = await withTimeout(network, 10000, null);
+    return raced || cachedLogin;
+  }
+  return (await network) || (await caches.match('/offline.html'));
+}
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -38,21 +75,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // صفحات: شبكة بس، من غير كاش للأرقام. لو الشبكة واقعة أو السيرفر نايم،
-  // بنعرض شاشة الدخول من الكاش — هي اللي فيها زرار «صحّي السيرفر».
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request)
-        .then((res) => {
-          // شاشة الدخول: بنحدّث نسختها في الكاش كل مرة تفتح من الشبكة
-          if (res && res.ok && url.pathname === LOGIN_PAGE) {
-            const copy = res.clone();
-            caches.open(SHELL_CACHE).then((cache) => cache.put(LOGIN_PAGE, copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.match(LOGIN_PAGE).then((cached) => cached || caches.match('/offline.html'))),
-    );
+    event.respondWith(handleNavigate(request, url));
     return;
   }
 
