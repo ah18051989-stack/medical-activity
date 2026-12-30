@@ -1,8 +1,13 @@
-// Service worker: بيخزّن «قشرة التطبيق» بس (ستايل وأيقونات ومانيفست وشاشة انقطاع الاتصال).
-// ممنوع تمامًا تخزين أي صفحة فيها أرقام أو أي استجابة بيانات: رقم قديم في داشبورد مطالبات
-// أخطر من مفيش رقم. أي طلب صفحة بيتم من الشبكة، ولو الشبكة واقعة بنعرض شاشة تقول كده بصراحة.
-const SHELL_CACHE = 'mat-shell-v4';
+// Service worker: بيخزّن «قشرة التطبيق» بس (ستايل وأيقونات ومانيفست وشاشة انقطاع الاتصال
+// وشاشة الدخول). ممنوع تمامًا تخزين أي صفحة فيها أرقام أو أي استجابة بيانات:
+// رقم قديم في داشبورد مطالبات أخطر من مفيش رقم.
+//
+// شاشة الدخول بتتخزن عن قصد: السيرفر المجاني بينام بعد ١٥ دقيقة، ولما ينام لازم تقدر
+// تفتح شاشة الدخول من الكاش وتلاقي فيها زرار «صحّي السيرفر» اللي بيصحّيه.
+const SHELL_CACHE = 'mat-shell-v5';
+const LOGIN_PAGE = '/login';
 const SHELL = [
+  LOGIN_PAGE,
   '/style.css',
   '/manifest.webmanifest',
   '/offline.html',
@@ -33,10 +38,20 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // صفحات: شبكة بس. مفيش كاش خالص. لو الشبكة واقعة، شاشة تقول إن مفيش اتصال.
+  // صفحات: شبكة بس، من غير كاش للأرقام. لو الشبكة واقعة أو السيرفر نايم،
+  // بنعرض شاشة الدخول من الكاش — هي اللي فيها زرار «صحّي السيرفر».
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(() => caches.match('/offline.html')),
+      fetch(request)
+        .then((res) => {
+          // شاشة الدخول: بنحدّث نسختها في الكاش كل مرة تفتح من الشبكة
+          if (res && res.ok && url.pathname === LOGIN_PAGE) {
+            const copy = res.clone();
+            caches.open(SHELL_CACHE).then((cache) => cache.put(LOGIN_PAGE, copy)).catch(() => {});
+          }
+          return res;
+        })
+        .catch(() => caches.match(LOGIN_PAGE).then((cached) => cached || caches.match('/offline.html'))),
     );
     return;
   }

@@ -12,7 +12,23 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="النشاط الطبي">
-
+  <style>
+    /* ستايل زرار صحّي السيرفر جوه الصفحة نفسها، عشان يفضل مظبوط وهي بتفتح من كاش الـservice worker */
+    .wake-box { margin-top: 14px; }
+    .wake-box[hidden] { display: none; }
+    .wake-bar { height: 8px; border-radius: 999px; background: #e6eef4; overflow: hidden; }
+    .wake-bar span { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #0e7490, #22d3ee); transition: width .4s ease; }
+    .wake-meta { display: flex; justify-content: space-between; gap: 8px; color: #64748b; font-size: 11.5px; margin-top: 5px; }
+    .wake-status { margin: 10px 0 0; font-size: 12.5px; color: #64748b; min-height: 20px; }
+    .wake-status.ok { color: #047857; font-weight: 700; }
+    .wake-status.bad { color: #b91c1c; font-weight: 700; }
+    .wake-btn { display: block; width: 100%; margin-top: 10px; font-family: inherit; font-size: 13.5px; font-weight: 700;
+      background: #eef2f6; color: #334155; border: 1px solid #e3eaef; padding: 10px; border-radius: 10px; cursor: pointer; }
+    .wake-btn[hidden] { display: none; }
+    .wake-link { display: block; width: 100%; margin-top: 14px; font-family: inherit; font-size: 12.5px; background: none;
+      border: 0; color: #0e7490; cursor: pointer; text-decoration: underline; padding: 4px; }
+    .wake-foot { margin-top: 6px; }
+  </style>
 </head>
 <body class="auth-body">
   <div class="auth-card">
@@ -23,7 +39,7 @@
     <h1>تسجيل الدخول</h1>
     <p class="sub">المنصة مخصصة لفريق إدارة النشاط الطبي فقط.</p>
     <% if (error) { %><div class="form-error"><%= error %></div><% } %>
-    <form method="post" action="/login">
+    <form method="post" action="/login" id="loginForm">
       <label>الإيميل
         <input type="email" name="email" required autocomplete="username" autofocus>
       </label>
@@ -33,11 +49,156 @@
       <button type="submit">دخول</button>
     </form>
     <p class="caption">لو مش عندك حساب، المسؤول بيعمله من شاشة «المستخدمون».</p>
+
+    <!-- صحّي السيرفر: بيظهر لوحده لو السيرفر مش بيرد، أو لما تدوس على اللينك تحت الفورم -->
+    <div class="wake-box" id="wakeBox" hidden>
+      <div class="wake-bar"><span id="wakeBar"></span></div>
+      <div class="wake-meta">
+        <span id="wakeElapsed">0 ثانية</span>
+        <span id="wakeAttempts">محاولة 0</span>
+      </div>
+      <p class="wake-status" id="wakeStatus" role="status" aria-live="polite"></p>
+      <button class="wake-btn" id="wakeRetry" type="button" hidden>جرّب تاني</button>
+    </div>
+    <button class="wake-link" id="wakeStart" type="button">السيرفر نايم؟ صحّيه من هنا</button>
+    <p class="caption wake-foot">
+      السيرفر المجاني بينام بعد ١٥ دقيقة من غير استخدام، وأول طلب بياخد شوية ثواني عشان يقوم — عشان كده
+      الزرار ده موجود، ومش مشكلة في المنصة.
+    </p>
   </div>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
   }
+</script>
+<script>
+  // ===== صحّي السيرفر: الزرار ده بيظهر لو السيرفر نايم وبيصحّيه =====
+  (function () {
+    var STEP_MS = 3000;
+    var PING_TIMEOUT = 8000;
+    var MAX_MS = 90000;
+    var PROBE_TIMEOUT = 4000;
+
+    var box = document.getElementById('wakeBox');
+    var bar = document.getElementById('wakeBar');
+    var elapsedEl = document.getElementById('wakeElapsed');
+    var attemptsEl = document.getElementById('wakeAttempts');
+    var statusEl = document.getElementById('wakeStatus');
+    var retryBtn = document.getElementById('wakeRetry');
+    var startBtn = document.getElementById('wakeStart');
+    var form = document.getElementById('loginForm');
+
+    var running = false;
+    var done = false;
+    var started = 0;
+    var attempts = 0;
+    var timer = null;
+    var lastFailAt = 0;
+
+    function probe(timeoutMs) {
+      var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      var t = setTimeout(function () { if (ctrl) ctrl.abort(); }, timeoutMs);
+      var opts = { cache: 'no-store', credentials: 'omit' };
+      if (ctrl) opts.signal = ctrl.signal;
+      return fetch('/healthz?cb=' + Date.now(), opts).then(function (res) {
+        clearTimeout(t);
+        if (res && res.ok) return true;
+        lastFailAt = Date.now();
+        return false;
+      }).catch(function () { clearTimeout(t); lastFailAt = Date.now(); return false; });
+    }
+
+    function paint() {
+      var ms = Date.now() - started;
+      bar.style.width = Math.min(100, Math.round((ms / MAX_MS) * 100)) + '%';
+      elapsedEl.textContent = 'ثانية ' + Math.floor(ms / 1000);
+      attemptsEl.textContent = 'محاولة ' + attempts;
+    }
+
+    function stop() {
+      done = true;
+      running = false;
+      if (timer) { clearTimeout(timer); timer = null; }
+    }
+
+    function succeed() {
+      stop();
+      bar.style.width = '100%';
+      statusEl.className = 'wake-status ok';
+      statusEl.textContent = 'المنصة جاهزة — بندخلك دلوقتي…';
+      setTimeout(function () { window.location.reload(); }, 1200);
+    }
+
+    function fail() {
+      stop();
+      statusEl.className = 'wake-status bad';
+      statusEl.textContent = 'السيرفر ماردش في ٩٠ ثانية. جرّب تاني بعد شوية — لو لسه مش بيرد قوللي وأنا أتابعها.';
+      retryBtn.hidden = false;
+    }
+
+    function offline() {
+      stop();
+      statusEl.className = 'wake-status bad';
+      statusEl.textContent = 'الجهاز مش متصل بالإنترنت. اتأكد من الشبكة وجرّب تاني.';
+      retryBtn.hidden = false;
+    }
+
+    function next() {
+      if (done) return;
+      if (Date.now() - started >= MAX_MS) { fail(); return; }
+      timer = setTimeout(ping, STEP_MS);
+    }
+
+    function ping() {
+      if (done) return;
+      if (navigator.onLine === false) { offline(); return; }
+      attempts += 1;
+      paint();
+      statusEl.className = 'wake-status';
+      statusEl.textContent = 'بنجهّز المنصة… استنى شوية';
+      var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      var t = setTimeout(function () { if (ctrl) ctrl.abort(); }, PING_TIMEOUT);
+      var opts = { cache: 'no-store', credentials: 'omit' };
+      if (ctrl) opts.signal = ctrl.signal;
+      fetch('/healthz?cb=' + Date.now(), opts).then(function (res) {
+        clearTimeout(t);
+        if (res && res.ok) succeed(); else next();
+      }).catch(function () { clearTimeout(t); next(); });
+    }
+
+    function start() {
+      if (running) return;
+      box.hidden = false;
+      running = true;
+      done = false;
+      started = Date.now();
+      attempts = 0;
+      retryBtn.hidden = true;
+      statusEl.className = 'wake-status';
+      statusEl.textContent = 'بنجهّز المنصة… استنى شوية';
+      paint();
+      ping();
+    }
+
+    startBtn.addEventListener('click', start);
+    retryBtn.addEventListener('click', start);
+    window.addEventListener('online', function () { if (box.hidden === false && !running) start(); });
+
+    // لو السيرفر مش بيرد، الزرار بيفتح لوحده وبيبدأ يصحّي — من غير ما تدوس حاجة
+    window.addEventListener('load', function () {
+      probe(PROBE_TIMEOUT).then(function (ok) { if (!ok) start(); });
+    });
+
+    // والسيرفر نايم، مش منطقي نبعت الفورم ونطلع صفحة خطأ في المتصفح
+    form.addEventListener('submit', function (e) {
+      if (Date.now() - lastFailAt < 15000) {
+        e.preventDefault();
+        start();
+        statusEl.className = 'wake-status';
+        statusEl.textContent = 'السيرفر نايم — بنصحّيه، وبعد ما يقوم هتقدر تدخل.';
+      }
+    });
+  })();
 </script>
 </body>
 </html>

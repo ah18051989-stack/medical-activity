@@ -60,6 +60,7 @@ export function createApp(db) {
   });
 
   app.get('/healthz', (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     res.json({ ok: true, version: config.version, driver: db.driver });
   });
 
