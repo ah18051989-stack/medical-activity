@@ -55,7 +55,7 @@ async function handleNavigate(request, url) {
 
   // شاشة الدخول نفسها: استنى الشبكة ثانيتين ونص، وبعدها اعرض نسخة الكاش فورًا
   if (url.pathname === LOGIN_PAGE && cachedLogin) {
-    const raced = await withTimeout(network, 2500, null);
+    const raced = await withTimeout(network, 1800, null);
     return raced || cachedLogin;
   }
 
